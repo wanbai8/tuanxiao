@@ -1,0 +1,31 @@
+@import './tokens.scss';
+
+page {
+  background-color: $color-page;
+  color: $color-text;
+  font-size: 28rpx;
+}
+
+.text-secondary {
+  color: $color-text-secondary;
+}
+
+.text-primary {
+  color: $color-primary;
+}
+
+.btn-primary {
+  background: $color-primary;
+  color: #fff;
+  border-radius: $radius-button;
+  font-size: 30rpx;
+  font-weight: 500;
+  border: none;
+  &::after {
+    border: none;
+  }
+}
+
+.btn-primary:active {
+  background: $color-primary-dark;
+}

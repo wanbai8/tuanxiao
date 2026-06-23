@@ -1,0 +1,288 @@
+<template>
+  <view class="login-page">
+    <view class="status-bar" :style="{ height: statusBarHeight + 'px' }" />
+
+    <view class="brand">
+      <view class="logo" aria-label="团效助手">
+        <view class="logo-ring" />
+        <view class="logo-chart">
+          <view class="bar b1" />
+          <view class="bar b2" />
+          <view class="bar b3" />
+        </view>
+      </view>
+      <text class="title">团效助手</text>
+      <text class="subtitle">微信群接龙统计与群发</text>
+    </view>
+
+    <view class="panel">
+      <button
+        class="wx-btn"
+        :loading="loading"
+        :disabled="loading"
+        @tap="handleWxLogin"
+      >
+        <view class="wx-btn-inner">
+          <view class="wx-icon">
+            <view class="wx-bubble" />
+          </view>
+          <text>微信一键登录</text>
+        </view>
+      </button>
+
+      <view class="agreement" @tap="toggleAgree">
+        <view class="checkbox" :class="{ checked: agreed }">
+          <text v-if="agreed" class="check-mark">✓</text>
+        </view>
+        <text class="agreement-text">
+          已阅读并同意
+          <text class="link" @tap.stop="openDoc('agreement')">《用户协议》</text>
+          与
+          <text class="link" @tap.stop="openDoc('privacy')">《隐私政策》</text>
+        </text>
+      </view>
+    </view>
+
+    <text class="footer-note">登录即表示同意相关服务条款</text>
+  </view>
+</template>
+
+<script setup lang="ts">
+import { ref } from 'vue'
+import { onLoad } from '@dcloudio/uni-app'
+import { ApiError } from '@/api/http'
+import { useUserStore } from '@/stores/user'
+
+const userStore = useUserStore()
+const loading = ref(false)
+const agreed = ref(false)
+const statusBarHeight = ref(20)
+
+onLoad(() => {
+  const sys = uni.getSystemInfoSync()
+  statusBarHeight.value = sys.statusBarHeight || 20
+})
+
+function toggleAgree() {
+  agreed.value = !agreed.value
+}
+
+function openDoc(type: 'agreement' | 'privacy') {
+  uni.showToast({
+    title: type === 'agreement' ? '用户协议待完善' : '隐私政策待完善',
+    icon: 'none',
+  })
+}
+
+async function handleWxLogin() {
+  if (!agreed.value) {
+    uni.showToast({ title: '请先阅读并同意协议', icon: 'none' })
+    return
+  }
+  if (loading.value) return
+  loading.value = true
+  try {
+    const loginRes = await new Promise<UniApp.LoginRes>((resolve, reject) => {
+      uni.login({
+        provider: 'weixin',
+        success: resolve,
+        fail: reject,
+      })
+    })
+    if (!loginRes.code) {
+      throw new ApiError('未获取到微信登录凭证')
+    }
+    const user = await userStore.loginWithCode(loginRes.code)
+    userStore.routeAfterLogin(user)
+  } catch (e) {
+    const msg = e instanceof ApiError ? e.message : '登录失败，请重试'
+    uni.showToast({ title: msg, icon: 'none', duration: 2500 })
+  } finally {
+    loading.value = false
+  }
+}
+</script>
+
+<style lang="scss" scoped>
+@import '@/styles/tokens.scss';
+
+.login-page {
+  min-height: 100vh;
+  background: $color-page;
+  display: flex;
+  flex-direction: column;
+  padding: 0 48rpx  calc(48rpx + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
+
+.status-bar {
+  width: 100%;
+  flex-shrink: 0;
+}
+
+.brand {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-top: 40rpx;
+  padding-bottom: 80rpx;
+}
+
+.logo {
+  position: relative;
+  width: 160rpx;
+  height: 160rpx;
+  margin-bottom: 40rpx;
+}
+
+.logo-ring {
+  position: absolute;
+  inset: 0;
+  border: 4rpx solid rgba($color-primary, 0.35);
+  border-radius: 40rpx;
+  transform: rotate(8deg);
+}
+
+.logo-chart {
+  position: absolute;
+  inset: 24rpx;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 12rpx;
+}
+
+.bar {
+  width: 16rpx;
+  border-radius: 8rpx 8rpx 4rpx 4rpx;
+  background: linear-gradient(180deg, $color-primary 0%, $color-primary-dark 100%);
+}
+
+.b1 { height: 36rpx; opacity: 0.55; }
+.b2 { height: 56rpx; }
+.b3 { height: 44rpx; opacity: 0.75; }
+
+.title {
+  font-size: 48rpx;
+  font-weight: 700;
+  color: $color-text;
+  letter-spacing: 2rpx;
+}
+
+.subtitle {
+  margin-top: 16rpx;
+  font-size: 26rpx;
+  color: $color-text-secondary;
+}
+
+.panel {
+  flex-shrink: 0;
+}
+
+.wx-btn {
+  width: 100%;
+  height: 96rpx;
+  line-height: 96rpx;
+  background: $color-wechat;
+  border-radius: $radius-button;
+  border: none;
+  padding: 0;
+  margin: 0;
+
+  &::after {
+    border: none;
+  }
+}
+
+.wx-btn[disabled] {
+  opacity: 0.65;
+}
+
+.wx-btn-inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16rpx;
+  color: #fff;
+  font-size: 32rpx;
+  font-weight: 500;
+}
+
+.wx-icon {
+  width: 40rpx;
+  height: 40rpx;
+  position: relative;
+}
+
+.wx-bubble {
+  width: 36rpx;
+  height: 28rpx;
+  background: #fff;
+  border-radius: 14rpx;
+  position: relative;
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: 8rpx;
+    bottom: -8rpx;
+    width: 0;
+    height: 0;
+    border-left: 8rpx solid transparent;
+    border-right: 8rpx solid transparent;
+    border-top: 10rpx solid #fff;
+  }
+}
+
+.agreement {
+  display: flex;
+  align-items: flex-start;
+  gap: 16rpx;
+  margin-top: 32rpx;
+  padding: 0 8rpx;
+}
+
+.checkbox {
+  width: 32rpx;
+  height: 32rpx;
+  border: 2rpx solid $color-border;
+  border-radius: 8rpx;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 4rpx;
+  background: #fff;
+}
+
+.checkbox.checked {
+  background: $color-primary;
+  border-color: $color-primary;
+}
+
+.check-mark {
+  color: #fff;
+  font-size: 22rpx;
+  line-height: 1;
+}
+
+.agreement-text {
+  font-size: 24rpx;
+  color: $color-text-secondary;
+  line-height: 1.6;
+}
+
+.link {
+  color: $color-primary;
+}
+
+.footer-note {
+  margin-top: 48rpx;
+  text-align: center;
+  font-size: 22rpx;
+  color: $color-text-secondary;
+  flex-shrink: 0;
+}
+</style>

@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+
+# Config secrets
+config/.env
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# Node (mini/admin later)
+node_modules/
+dist/
+unpackage/
+
+# Agent harness duplicates (skills live in .cursor/skills)
+.agents/
+
+# OS
+.DS_Store

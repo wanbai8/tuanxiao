@@ -1,0 +1,25 @@
+# 非敏感默认配置；敏感项通过管理端 API 写入数据库 system_settings 表
+
+app:
+  name: 团效助手
+  api_prefix: /api/v1
+
+wechat_mini:
+  app_id: "wx654cad5cc16b9668"
+  app_secret: ""
+
+wechat_pay:
+  # 微信支付 APIv3 — 在管理端填写
+  enabled: "false"
+  mch_id: ""
+  api_v3_key: ""
+  cert_serial_no: ""
+  private_key: ""
+  notify_url: ""
+
+ollama:
+  base_url: http://host.docker.internal:11434
+  model: qwen2.5:7b-instruct
+
+tunnel:
+  public_base_url: https://sx.example.com

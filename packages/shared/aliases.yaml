@@ -1,0 +1,77 @@
+# 商品别名与排除词 — 云门苑群基线
+# 来源：历史手工统计脚本，供规则引擎与 LLM 上下文使用
+
+chats:
+  "👏云门苑土特产社区团购1️⃣群":
+    vendor_names:
+      - 干巴
+      - 小丸子
+    exclude_patterns:
+      - 小卷粉
+      - 阳光玫瑰
+      - 芒果
+      - 菠萝
+      - 米线
+      - 泡鲁达
+    products:
+      - name: 普洱草草药
+        aliases: [草草药, 草药]
+        default_unit: 份
+      - name: 进口牛油果
+        aliases: [牛油果]
+        default_unit: 份
+      - name: 泰国6A山竹
+        aliases: [山竹]
+        default_unit: 份
+      - name: 珍珠雪糯玉米
+        aliases: [雪糯玉米, 玉米]
+        default_unit: 份
+      - name: 大理喜洲粑粑
+        aliases: [喜洲, 粑粑, 乔饼]
+        default_unit: 份
+      - name: 牛里脊牛排
+        aliases: [牛排]
+        default_unit: 份
+      - name: 个旧鸡丝蘸水卷粉
+        aliases: [蘸水卷粉, 卷粉]
+        default_unit: 份
+      - name: 五月脆李子
+        aliases: [五月脆, 脆李]
+        default_unit: 份
+      - name: 桃源破酥包
+        aliases: [叉烧包, 香菇包, 竹笋包, 腌菜包, 糖腿包, 豆沙包, 银丝卷, 桃源, 桃园]
+        default_unit: 份
+      - name: 世馨破酥包
+        aliases: [酱肉包, 招牌酱肉, 麻辣牛肉, 牛肉包]
+        default_unit: 份
+      - name: 冬瓜回饼
+        aliases: [回饼, 茴饼, 个旧冬瓜回饼]
+        default_unit: 盒
+      - name: 个旧下河沟土鸡蛋蛋糕
+        aliases: [土鸡蛋蛋糕, 鸡蛋糕, 下河沟]
+        default_unit: 个
+      - name: 手工蛋卷
+        aliases: [蛋卷]
+        default_unit: 份
+        unit_note: 按重量售卖，两/公斤
+      - name: 冷吃猪肝
+        aliases: [猪肝]
+        default_unit: 两
+        min_qty: 2
+      - name: 桃胶木瓜炖奶
+        aliases: [桃胶木瓜, 木瓜牛奶]
+        default_unit: 瓶
+
+# 数量解析规则（代码实现参考）
+qty_patterns:
+  - '(\d+)\s*盒'
+  - '(\d+)\s*份'
+  - '(\d+)\s*个'
+  - '(\d+)\s*斤'
+  - '(\d+)\s*两'
+  - '(\d+)\s*瓶'
+chinese_qty:
+  一: 1
+  两: 2
+  二: 2
+  三: 3

@@ -1,0 +1,138 @@
+"""配置项元数据定义（group / key / label / 是否密钥）。"""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class SettingFieldDef:
+    key: str
+    label: str
+    description: str = ""
+    is_secret: bool = False
+    default: str = ""
+    field_type: str = "string"  # string | boolean | textarea | url
+
+
+@dataclass(frozen=True)
+class SettingGroupDef:
+    group: str
+    label: str
+    description: str
+    fields: tuple[SettingFieldDef, ...]
+
+
+SETTING_GROUPS: tuple[SettingGroupDef, ...] = (
+    SettingGroupDef(
+        group="wechat_mini",
+        label="微信小程序",
+        description="小程序登录、用户信息等能力所需的 AppID 与密钥",
+        fields=(
+            SettingFieldDef(
+                key="app_id",
+                label="AppID",
+                description="微信公众平台 → 开发 → 开发管理 → 开发设置",
+            ),
+            SettingFieldDef(
+                key="app_secret",
+                label="AppSecret",
+                description="小程序密钥，请勿泄露",
+                is_secret=True,
+            ),
+        ),
+    ),
+    SettingGroupDef(
+        group="wechat_pay",
+        label="微信支付",
+        description="微信支付 APIv3 商户配置（可选，未启用时不调用支付接口）",
+        fields=(
+            SettingFieldDef(
+                key="enabled",
+                label="启用微信支付",
+                description="true / false",
+                default="false",
+                field_type="boolean",
+            ),
+            SettingFieldDef(key="mch_id", label="商户号", description="微信支付商户号"),
+            SettingFieldDef(
+                key="api_v3_key",
+                label="APIv3 密钥",
+                description="商户平台 → API 安全",
+                is_secret=True,
+            ),
+            SettingFieldDef(
+                key="cert_serial_no",
+                label="证书序列号",
+                description="商户 API 证书序列号",
+            ),
+            SettingFieldDef(
+                key="private_key",
+                label="商户私钥",
+                description="apiclient_key.pem 文件内容（PEM）",
+                is_secret=True,
+                field_type="textarea",
+            ),
+            SettingFieldDef(
+                key="notify_url",
+                label="支付回调地址",
+                description="HTTPS 公网可访问，如 https://域名/api/v1/pay/notify",
+                field_type="url",
+            ),
+        ),
+    ),
+    SettingGroupDef(
+        group="app",
+        label="应用",
+        description="JWT、管理员、对外访问地址",
+        fields=(
+            SettingFieldDef(
+                key="tunnel_public_url",
+                label="公网访问地址",
+                description="内网穿透后的 HTTPS 根地址，供小程序 request 域名配置参考",
+                field_type="url",
+            ),
+            SettingFieldDef(
+                key="super_admin_openids",
+                label="超级管理员 OpenID",
+                description="逗号分隔，拥有用户审核与全部管理权限",
+            ),
+            SettingFieldDef(
+                key="jwt_expire_hours",
+                label="JWT 有效期（小时）",
+                default="168",
+            ),
+        ),
+    ),
+    SettingGroupDef(
+        group="ollama",
+        label="本地大模型",
+        description="Ollama 服务地址与默认模型",
+        fields=(
+            SettingFieldDef(
+                key="base_url",
+                label="Ollama 地址",
+                default="http://host.docker.internal:11434",
+                field_type="url",
+            ),
+            SettingFieldDef(
+                key="model",
+                label="默认模型",
+                default="qwen2.5:7b-instruct",
+            ),
+        ),
+    ),
+)
+
+
+def all_field_defs() -> list[tuple[str, SettingFieldDef]]:
+    rows: list[tuple[str, SettingFieldDef]] = []
+    for g in SETTING_GROUPS:
+        for f in g.fields:
+            rows.append((g.group, f))
+    return rows
+
+
+def get_group_def(group: str) -> SettingGroupDef | None:
+    for g in SETTING_GROUPS:
+        if g.group == group:
+            return g
+    return None

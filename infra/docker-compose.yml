@@ -1,0 +1,52 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: tuanxiao-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tuanxiao
+      POSTGRES_PASSWORD: tuanxiao
+      POSTGRES_DB: tuanxiao
+    ports:
+      - "5433:5432"
+    volumes:
+      - tuanxiao_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tuanxiao -d tuanxiao"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: tuanxiao-redis
+    restart: unless-stopped
+    ports:
+      - "6380:6379"
+    volumes:
+      - tuanxiao_redis_data:/data
+
+  api:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.api
+    container_name: tuanxiao-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - ../config/.env
+    environment:
+      DATABASE_URL: postgresql+psycopg://tuanxiao:tuanxiao@postgres:5432/tuanxiao
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "8080:8080"
+    volumes:
+      - ../config:/app/config:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  tuanxiao_pg_data:
+  tuanxiao_redis_data:
