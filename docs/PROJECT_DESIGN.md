@@ -63,7 +63,7 @@ flowchart TB
   end
 
   subgraph docker [Docker Compose]
-  API[FastAPI :8080]
+  API[FastAPI :8088]
   PG[(PostgreSQL)]
   COL[collector 守护进程]
   ANA[analyzer worker]
@@ -466,11 +466,11 @@ Mac 本机
 └── Docker Compose
     ├── postgres :5432
     ├── redis :6379
-    ├── api :8080
+    ├── api :8088
     ├── collector
     └── analyzer-worker
 
-cloudflared tunnel → https://sx.example.com → localhost:8080
+cloudflared tunnel → https://sx.example.com → localhost:8088
 ```
 
 ### 10.2 Cloudflare Tunnel 配置示例
@@ -482,7 +482,7 @@ credentials-file: /etc/cloudflared/cert.json
 
 ingress:
   - hostname: sx.example.com
-    service: http://api:8080
+    service: http://api:8088
   - service: http_status:404
 ```
 

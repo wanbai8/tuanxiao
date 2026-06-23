@@ -6,20 +6,20 @@ app:
 
 wechat_mini:
   app_id: "wx654cad5cc16b9668"
-  app_secret: ""
+  app_secret: ""  # 见 settings.local.yaml 或管理端
 
 wechat_pay:
-  # 微信支付 APIv3 — 在管理端填写
-  enabled: "false"
-  mch_id: ""
+  # 微信支付 APIv3（与 baozi-supply-system 同一商户号）
+  enabled: "true"
+  mch_id: "1112837753"
   api_v3_key: ""
-  cert_serial_no: ""
+  cert_serial_no: "768AAA2535ED7F3A9738E4819A3B114B88D4FC9C"
   private_key: ""
-  notify_url: ""
+  notify_url: "https://zb.o8o.work/api/v1/pay/notify"
 
 ollama:
   base_url: http://host.docker.internal:11434
   model: qwen2.5:7b-instruct
 
 tunnel:
-  public_base_url: https://sx.example.com
+  public_base_url: https://zb.o8o.work

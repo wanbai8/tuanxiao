@@ -1,24 +1,34 @@
 # apps/admin — PC 管理端（超级管理员）
 
-Vue3 + Vite + Element Plus，与小程序同色板。
+Vue3 + Vite + Element Plus + Pinia，奢华金主题（`#C58E4B`）。
 
-## 职责
+## 页面
 
-- 用户审核、解析复核队列、群发审计
-- 全站群/订阅总览、系统配置（Ollama、隧道、采集状态）
-- 别名表在线编辑
+| 路由 | 功能 |
+|------|------|
+| `/login` | ADMIN_TOKEN 登录 |
+| `/dashboard` | 工作台总览 |
+| `/users/pending` | 用户审核 |
+| `/users` | 全部用户 / 改角色 |
+| `/chats` | 群列表 |
+| `/chats/subscriptions` | 订阅总览 |
+| `/analyze/review` | 解析复核队列 |
+| `/analyze/replay` | 重跑解析 |
+| `/broadcasts` | 群发审计 |
+| `/system/settings` | 系统配置（微信/支付/应用/Ollama） |
+| `/system/status` | 服务状态探针 |
 
-## 目录说明
-
-见 [docs/DIRECTORY_STRUCTURE.md](../../docs/DIRECTORY_STRUCTURE.md) §3。
-
-## 开发（待初始化）
+## 开发
 
 ```bash
-pnpm install
-pnpm dev   # 默认 :5173，代理到 api:8080
+# 根目录
+npm run admin:install   # 首次
+npm run server:dev      # API :8088
+npm run admin:dev       # PC :5173
 ```
+
+登录令牌：`config/.env` 中的 `ADMIN_TOKEN`（默认 `change-me-admin-token`）。
 
 ## API
 
-管理端路由前缀：`/api/v1/admin/*`，需 `super_admin` 角色。
+管理端路由前缀：`/api/v1/admin/*`，请求头 `X-Admin-Token`。

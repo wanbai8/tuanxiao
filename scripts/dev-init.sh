@@ -38,9 +38,9 @@ fi
 
 echo ""
 echo ">>> 启动 API:"
-echo "    cd apps/server && .venv/bin/uvicorn api.main:app --reload --port 8080"
+echo "    cd apps/server && .venv/bin/uvicorn api.main:app --reload --port 8088"
 echo ""
 echo ">>> 配置 API（需请求头 X-Admin-Token）:"
-echo "    GET  http://127.0.0.1:8080/api/v1/admin/settings/schema"
-echo "    GET  http://127.0.0.1:8080/api/v1/admin/settings"
-echo "    PUT  http://127.0.0.1:8080/api/v1/admin/settings/wechat_mini"
+echo "    GET  http://127.0.0.1:8088/api/v1/admin/settings/schema"
+echo "    GET  http://127.0.0.1:8088/api/v1/admin/settings"
+echo "    PUT  http://127.0.0.1:8088/api/v1/admin/settings/wechat_mini"

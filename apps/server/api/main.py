@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from api.routers import auth, health
-from api.routers.admin import settings as admin_settings
+from api.routers.admin import dashboard, settings as admin_settings, stubs, users as admin_users
 from shared.config import get_settings
 from shared.db.session import get_session_factory
 from shared.services.settings_service import SettingsService
@@ -37,6 +37,9 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(auth.router, prefix="/api/v1")
     app.include_router(admin_settings.router, prefix="/api/v1/admin")
+    app.include_router(admin_users.router, prefix="/api/v1/admin")
+    app.include_router(dashboard.router, prefix="/api/v1/admin")
+    app.include_router(stubs.router, prefix="/api/v1/admin")
     return app
 
 

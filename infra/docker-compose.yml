@@ -41,7 +41,7 @@ services:
       DATABASE_URL: postgresql+psycopg://tuanxiao:tuanxiao@postgres:5432/tuanxiao
       REDIS_URL: redis://redis:6379/0
     ports:
-      - "8080:8080"
+      - "8088:8088"
     volumes:
       - ../config:/app/config:ro
     extra_hosts:

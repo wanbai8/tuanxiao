@@ -7,6 +7,7 @@ __pycache__/
 
 # Config secrets
 config/.env
+config/settings.local.yaml
 
 # IDE
 .idea/

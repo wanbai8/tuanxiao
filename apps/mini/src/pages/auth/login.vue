@@ -23,9 +23,11 @@
         @tap="handleWxLogin"
       >
         <view class="wx-btn-inner">
-          <view class="wx-icon">
-            <view class="wx-bubble" />
-          </view>
+          <image
+            class="wx-icon"
+            src="/static/icons/wechat-icon-white.png"
+            mode="aspectFit"
+          />
           <text>微信一键登录</text>
         </view>
       </button>
@@ -44,6 +46,23 @@
     </view>
 
     <text class="footer-note">登录即表示同意相关服务条款</text>
+
+    <view v-if="showAgreementModal" class="modal-mask" @tap="closeAgreementModal">
+      <view class="modal-card" @tap.stop>
+        <text class="modal-title">用户协议与隐私政策</text>
+        <text class="modal-desc">
+          请阅读并同意
+          <text class="link" @tap.stop="openDoc('agreement')">《用户协议》</text>
+          与
+          <text class="link" @tap.stop="openDoc('privacy')">《隐私政策》</text>
+          后继续使用团效助手
+        </text>
+        <view class="modal-actions">
+          <button class="modal-btn cancel" @tap="closeAgreementModal">取消</button>
+          <button class="modal-btn agree" :loading="loading" @tap="agreeAndLogin">同意</button>
+        </view>
+      </view>
+    </view>
   </view>
 </template>
 
@@ -56,6 +75,7 @@ import { useUserStore } from '@/stores/user'
 const userStore = useUserStore()
 const loading = ref(false)
 const agreed = ref(false)
+const showAgreementModal = ref(false)
 const statusBarHeight = ref(20)
 
 onLoad(() => {
@@ -75,10 +95,26 @@ function openDoc(type: 'agreement' | 'privacy') {
 }
 
 async function handleWxLogin() {
+  if (loading.value) return
   if (!agreed.value) {
-    uni.showToast({ title: '请先阅读并同意协议', icon: 'none' })
+    showAgreementModal.value = true
     return
   }
+  await doWxLogin()
+}
+
+function closeAgreementModal() {
+  if (loading.value) return
+  showAgreementModal.value = false
+}
+
+async function agreeAndLogin() {
+  agreed.value = true
+  showAgreementModal.value = false
+  await doWxLogin()
+}
+
+async function doWxLogin() {
   if (loading.value) return
   loading.value = true
   try {
@@ -213,27 +249,7 @@ async function handleWxLogin() {
 .wx-icon {
   width: 40rpx;
   height: 40rpx;
-  position: relative;
-}
-
-.wx-bubble {
-  width: 36rpx;
-  height: 28rpx;
-  background: #fff;
-  border-radius: 14rpx;
-  position: relative;
-
-  &::after {
-    content: '';
-    position: absolute;
-    left: 8rpx;
-    bottom: -8rpx;
-    width: 0;
-    height: 0;
-    border-left: 8rpx solid transparent;
-    border-right: 8rpx solid transparent;
-    border-top: 10rpx solid #fff;
-  }
+  flex-shrink: 0;
 }
 
 .agreement {
@@ -284,5 +300,74 @@ async function handleWxLogin() {
   font-size: 22rpx;
   color: $color-text-secondary;
   flex-shrink: 0;
+}
+
+.modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48rpx;
+  box-sizing: border-box;
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 600rpx;
+  background: #fff;
+  border-radius: $radius-card;
+  padding: 48rpx 40rpx 32rpx;
+  box-sizing: border-box;
+}
+
+.modal-title {
+  display: block;
+  font-size: 34rpx;
+  font-weight: 600;
+  color: $color-text;
+  text-align: center;
+}
+
+.modal-desc {
+  display: block;
+  margin-top: 24rpx;
+  font-size: 28rpx;
+  color: $color-text-secondary;
+  line-height: 1.7;
+  text-align: center;
+}
+
+.modal-actions {
+  display: flex;
+  gap: 24rpx;
+  margin-top: 40rpx;
+}
+
+.modal-btn {
+  flex: 1;
+  height: 88rpx;
+  line-height: 88rpx;
+  font-size: 30rpx;
+  border-radius: $radius-button;
+  border: none;
+  padding: 0;
+  margin: 0;
+
+  &::after {
+    border: none;
+  }
+
+  &.cancel {
+    background: $color-bg;
+    color: $color-text;
+  }
+
+  &.agree {
+    background: $color-primary;
+    color: #fff;
+  }
 }
 </style>

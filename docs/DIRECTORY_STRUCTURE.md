@@ -321,7 +321,7 @@ apps/server/
 
 | 进程 | 启动命令（规划） | 端口 / 说明 |
 |------|------------------|-------------|
-| api | `uvicorn api.main:app` | `:8080` |
+| api | `uvicorn api.main:app` | `:8088` |
 | collector | `python -m collector.main` | 无端口，读 wechat-cli |
 | analyzer | `arq analyzer.worker.WorkerSettings` | Redis 队列消费 |
 | postgres | docker | `:5432` |
@@ -409,7 +409,7 @@ scripts/
 docker compose -f infra/docker-compose.yml up -d
 
 # 服务端
-cd apps/server && uvicorn api.main:app --reload --port 8080
+cd apps/server && uvicorn api.main:app --reload --port 8088
 python -m collector.main
 arq analyzer.worker.WorkerSettings
 
@@ -423,7 +423,7 @@ cd apps/mini && pnpm dev:mp-weixin
 访问关系：
 
 ```
-apps/admin  ──HTTP──►  api:8080  ◄──HTTP──  apps/mini（经隧道 HTTPS）
+apps/admin  ──HTTP──►  api:8088  ◄──HTTP──  apps/mini（经隧道 HTTPS）
 apps/server/collector ──► wechat-cli（宿主机）
 apps/server/analyzer  ──► Ollama（宿主机 :11434）
 ```

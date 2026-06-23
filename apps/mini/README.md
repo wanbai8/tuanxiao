@@ -13,22 +13,30 @@ uni-app + Vue3 + Pinia，奢华金主题（`#C58E4B`）。
 
 ## 开发
 
+推荐在**项目根目录**执行（见根 `package.json` / `Makefile`）：
+
 ```bash
-# 安装依赖
-npm install
-
-# 微信小程序开发（需微信开发者工具导入 dist/dev/mp-weixin）
-npm run dev:mp-weixin
-
-# H5 预览（登录需配置微信或改走 dev mock）
-npm run dev:h5
+npm run mini:install    # 首次安装依赖
+npm run mini:dev        # 监听编译 → dist/dev/mp-weixin
+npm run mini:build      # 单次构建 → dist/build/mp-weixin
 ```
+
+也可在本目录：
+
+```bash
+npm install
+npm run dev:mp-weixin   # 微信开发者工具导入 dist/dev/mp-weixin
+npm run build:mp-weixin
+npm run dev:h5          # H5 预览
+```
+
+Agent 修改 `src/` 后会按 `.cursor/rules/mini-auto-build.mdc` 自动跑根目录 `npm run mini:build`。
 
 ### 环境变量
 
 | 文件 | 说明 |
 |------|------|
-| `.env.development` | `VITE_API_BASE_URL` 默认 `http://127.0.0.1:8080` |
+| `.env.development` | `VITE_API_BASE_URL` 默认 `http://127.0.0.1:8088` |
 
 ### 登录页
 

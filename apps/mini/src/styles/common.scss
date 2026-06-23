@@ -29,3 +29,24 @@ page {
 .btn-primary:active {
   background: $color-primary-dark;
 }
+
+.card {
+  background: #fff;
+  border-radius: $radius-card;
+  border: 1rpx solid $color-border;
+}
+
+.section-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: $color-text;
+}
+
+.section-link {
+  font-size: 26rpx;
+  color: $color-primary;
+}
+
+.safe-bottom {
+  padding-bottom: calc(24rpx + env(safe-area-inset-bottom));
+}

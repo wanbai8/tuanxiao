@@ -79,9 +79,16 @@ scripts/                # 运维脚本
 ### 本地启动
 
 ```bash
-./scripts/dev-init.sh          # 需 Docker Desktop
-cd apps/server && source .venv/bin/activate
-uvicorn api.main:app --reload --port 8080
+# 根目录
+npm run init          # 首次
+npm run docker:up     # Postgres + Redis
+npm run server:dev    # API :8088
+npm run admin:install && npm run admin:dev   # PC :5173
+npm run dev           # API + Admin 一起起
+
+# 小程序
+npm run mini:install
+npm run mini:dev
 ```
 
-详见 [infra/README.md](infra/README.md)、[apps/server/README.md](apps/server/README.md)。
+详见 [infra/README.md](infra/README.md)、[apps/server/README.md](apps/server/README.md)、[apps/mini/README.md](apps/mini/README.md)。

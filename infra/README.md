@@ -32,11 +32,11 @@ python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().d
 ```bash
 cd apps/server
 source .venv/bin/activate
-uvicorn api.main:app --reload --port 8080
+uvicorn api.main:app --reload --port 8088
 ```
 
-- 文档：http://127.0.0.1:8080/docs
-- 健康检查：http://127.0.0.1:8080/health
+- 文档：http://127.0.0.1:8088/docs
+- 健康检查：http://127.0.0.1:8088/health
 
 ## 4. Docker 全栈（含 API 容器）
 

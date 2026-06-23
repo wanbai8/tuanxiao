@@ -1,0 +1,28 @@
+---
+description: 修改小程序源码后于根目录自动编译微信小程序
+globs: apps/mini/src/**
+alwaysApply: false
+---
+
+# 小程序自动编译
+
+凡修改 `apps/mini/src/` 下文件（含 `.vue`、`.ts`、`.scss`、`pages.json`、`manifest.json` 等），**在本次任务结束前**必须在项目根目录执行编译：
+
+```bash
+npm run mini:build
+```
+
+等价命令：`make mini-build` 或 `./scripts/mini-build.sh`
+
+## 输出目录
+
+| 命令 | 用途 | 微信开发者工具导入路径 |
+|------|------|------------------------|
+| `npm run mini:build` | Agent 改代码后的默认单次构建 | `apps/mini/dist/build/mp-weixin` |
+| `npm run mini:dev` | 本地开发监听（热更新） | `apps/mini/dist/dev/mp-weixin` |
+
+## 要求
+
+- 编译失败须修复后重跑，不得在未编译状态下结束任务
+- 首次或依赖变更后先执行 `npm run mini:install`
+- 仅改 `apps/mini` 配置/源码均需编译；不要只改源文件不构建

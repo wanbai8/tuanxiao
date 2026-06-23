@@ -6,7 +6,7 @@ Python 3.12 + FastAPI + PostgreSQL + Alembic。
 
 | 目录 | 说明 |
 |------|------|
-| `api/` | HTTP 服务（uvicorn :8080） |
+| `api/` | HTTP 服务（uvicorn :8088） |
 | `shared/` | ORM、Schema、SettingsService |
 | `collector/` | 消息采集（待实现） |
 | `analyzer/` | 解析 worker（待实现） |
@@ -20,7 +20,7 @@ Python 3.12 + FastAPI + PostgreSQL + Alembic。
 
 cd apps/server
 source .venv/bin/activate
-uvicorn api.main:app --reload --port 8080
+uvicorn api.main:app --reload --port 8088
 ```
 
 ## 配置管理 API

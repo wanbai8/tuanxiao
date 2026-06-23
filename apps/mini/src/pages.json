@@ -37,6 +37,60 @@
       "style": {
         "navigationBarTitleText": "我的"
       }
+    },
+    {
+      "path": "pages/stats/orders",
+      "style": {
+        "navigationBarTitleText": "订单明细"
+      }
+    },
+    {
+      "path": "pages/subscription/search",
+      "style": {
+        "navigationBarTitleText": "添加订阅"
+      }
+    },
+    {
+      "path": "pages/broadcast/compose",
+      "style": {
+        "navigationBarTitleText": "批量群发"
+      }
+    },
+    {
+      "path": "pages/broadcast/progress",
+      "style": {
+        "navigationBarTitleText": "发送进度"
+      }
+    },
+    {
+      "path": "pages/broadcast/history",
+      "style": {
+        "navigationBarTitleText": "群发记录"
+      }
+    },
+    {
+      "path": "pages/stats/order-edit",
+      "style": {
+        "navigationBarTitleText": "编辑订单"
+      }
+    },
+    {
+      "path": "pages/stats/export",
+      "style": {
+        "navigationBarTitleText": "导出报表"
+      }
+    },
+    {
+      "path": "pages/mine/guide",
+      "style": {
+        "navigationBarTitleText": "使用说明"
+      }
+    },
+    {
+      "path": "pages/mine/review",
+      "style": {
+        "navigationBarTitleText": "用户审核"
+      }
     }
   ],
   "tabBar": {
