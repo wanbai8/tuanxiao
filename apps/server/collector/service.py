@@ -131,19 +131,27 @@ class CollectorService:
             return 0
         inserted = 0
         for msg in messages:
+            values = {
+                "id": uuid.uuid4(),
+                "chat_id": chat_id,
+                "external_msg_id": msg.external_msg_id,
+                "sender_nickname": msg.sender_nickname,
+                "sender_external_id": msg.sender_wxid or None,
+                "msg_type": msg.msg_type,
+                "content": msg.content,
+                "parse_status": "pending",
+                "sent_at": msg.sent_at,
+            }
             stmt = (
                 insert(Message)
-                .values(
-                    id=uuid.uuid4(),
-                    chat_id=chat_id,
-                    external_msg_id=msg.external_msg_id,
-                    sender_nickname=msg.sender_nickname,
-                    msg_type=msg.msg_type,
-                    content=msg.content,
-                    parse_status="pending",
-                    sent_at=msg.sent_at,
+                .values(**values)
+                .on_conflict_do_update(
+                    index_elements=["chat_id", "external_msg_id"],
+                    set_={
+                        "sender_nickname": msg.sender_nickname,
+                        "sender_external_id": msg.sender_wxid or None,
+                    },
                 )
-                .on_conflict_do_nothing(index_elements=["chat_id", "external_msg_id"])
             )
             res = self.db.execute(stmt)
             if res.rowcount:

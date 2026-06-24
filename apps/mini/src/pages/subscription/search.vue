@@ -5,7 +5,7 @@
       <input
         v-model="keyword"
         class="search-input"
-        placeholder="搜索群名称，如：云门苑"
+        placeholder="搜索群名称或简称，如：云门苑"
         confirm-type="search"
         @confirm="loadChats"
         @input="onSearchInput"
@@ -15,8 +15,8 @@
     <view v-if="loading" class="state"><text class="text-secondary">搜索中…</text></view>
 
     <view v-else-if="!keyword.trim()" class="state empty-hint">
-      <text class="empty-title">输入群名称搜索</text>
-      <text class="empty-desc">输入关键字（如「云门苑」）后匹配可订阅的群聊，默认不加载全部</text>
+      <text class="empty-title">输入群名称或简称搜索</text>
+      <text class="empty-desc">可匹配群全称或你已设置的简称，默认不加载全部</text>
     </view>
 
     <view v-else-if="!chats.length" class="state empty-hint">
@@ -37,8 +37,13 @@
         </view>
         <view class="chat-body">
           <view class="chat-top">
-            <text class="chat-name">{{ item.name }}</text>
-            <text v-if="item.subscribed" class="tag-subscribed">已订阅</text>
+            <view class="chat-title-row">
+              <text class="chat-name">{{ chatDisplayName(item) }}</text>
+              <text v-if="item.subscribed" class="tag-subscribed">已订阅</text>
+            </view>
+            <text v-if="item.short_name && item.short_name !== item.name" class="chat-full-name">
+              {{ item.name }}
+            </text>
           </view>
           <text class="chat-preview">最近：{{ item.last_message_preview }}</text>
         </view>
@@ -70,6 +75,7 @@
 import { ref } from 'vue'
 import { createSubscriptions, searchAvailableChats } from '@/api/subscription'
 import { toastApiError } from '@/utils/api-helpers'
+import { chatDisplayName } from '@/utils/chat-display'
 import type { AvailableChat } from '@/types/business'
 
 const keyword = ref('')
@@ -142,7 +148,6 @@ async function handleSubmit() {
 </script>
 
 <style lang="scss" scoped>
-@import '@/styles/tokens.scss';
 
 .page {
   min-height: 100vh;
@@ -242,8 +247,16 @@ async function handleSubmit() {
 
 .chat-top {
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4rpx;
+}
+
+.chat-title-row {
+  display: flex;
   align-items: flex-start;
   gap: 12rpx;
+  width: 100%;
 }
 
 .chat-name {
@@ -252,6 +265,11 @@ async function handleSubmit() {
   font-weight: 600;
   color: $color-text;
   line-height: 1.4;
+}
+
+.chat-full-name {
+  font-size: 22rpx;
+  color: $color-text-secondary;
 }
 
 .tag-subscribed {

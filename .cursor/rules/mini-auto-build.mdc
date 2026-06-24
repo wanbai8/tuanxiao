@@ -1,28 +1,41 @@
 ---
-description: 修改小程序源码后于根目录自动编译微信小程序
-globs: apps/mini/src/**
+description: 修改小程序源码后必须自动编译到 dist/build/mp-weixin
+globs: apps/mini/**
 alwaysApply: false
 ---
 
-# 小程序自动编译
+# 小程序改完即编译
 
-凡修改 `apps/mini/src/` 下文件（含 `.vue`、`.ts`、`.scss`、`pages.json`、`manifest.json` 等），**在本次任务结束前**必须在项目根目录执行编译：
+修改 `apps/mini/` 下任何会影响运行包的文件后（`src/**`、`pages.json`、`manifest.json`、`vite.config` 等），**Agent 必须在同一轮任务内、结束前**于项目根目录执行编译，不得只改源码不构建。
 
 ```bash
-npm run mini:build
+cd /Users/wb/source/sx/tuanxiao && npm run mini:build
 ```
 
-等价命令：`make mini-build` 或 `./scripts/mini-build.sh`
+等价：`make mini-build`、`./scripts/mini-build.sh`
 
-## 输出目录
+## 微信开发者工具导入路径
 
-| 命令 | 用途 | 微信开发者工具导入路径 |
-|------|------|------------------------|
-| `npm run mini:build` | Agent 改代码后的默认单次构建 | `apps/mini/dist/build/mp-weixin` |
-| `npm run mini:dev` | 本地开发监听（热更新） | `apps/mini/dist/dev/mp-weixin` |
+用户预览请使用 **build 产物**（与 `mini:build` 一致）：
 
-## 要求
+```
+apps/mini/dist/build/mp-weixin
+```
 
-- 编译失败须修复后重跑，不得在未编译状态下结束任务
-- 首次或依赖变更后先执行 `npm run mini:install`
-- 仅改 `apps/mini` 配置/源码均需编译；不要只改源文件不构建
+不要用 `src/`，也不要指望未重新 build 的旧 `dist/build` 会包含新页面或入口。
+
+## 开发监听（可选，非 Agent 默认）
+
+本地人工开发可用热更新，输出在 `dist/dev/mp-weixin`：
+
+```bash
+npm run mini:dev
+```
+
+Agent 改代码后的默认动作仍是 **`npm run mini:build`**，保证 build 目录与用户打开的路径一致。
+
+## 失败处理
+
+- 编译失败须修复后重跑，不得以编译失败结束任务
+- 依赖变更后先 `npm run mini:install`
+- 编译成功后再告知用户「请在开发者工具点编译/刷新」

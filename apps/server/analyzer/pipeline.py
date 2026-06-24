@@ -24,6 +24,7 @@ from analyzer.cancel import (
 from analyzer.llm import analyze_message, is_llm_enabled
 from analyzer.prefilter import is_plausible_order_line, should_analyze_with_llm
 from analyzer.quantity import normalize_unit, store_quantity
+from analyzer.text_clean import strip_at_mentions
 from analyzer.context import (
     build_product_context,
     infer_missing_product,
@@ -32,11 +33,13 @@ from analyzer.context import (
 )
 from analyzer.syntax import count_qty_unit_spans
 from analyzer.rules import is_rules_incomplete, looks_like_order, parse_order_text
+from analyzer.confidence import bucket_from_score
 from analyzer.trust import (
     PARSE_SOURCE_LLM,
     PARSE_SOURCE_RULE,
     REVIEW_AUTO_OK,
     REVIEW_PENDING,
+    AUTO_REVIEW_CONFIDENCE,
 )
 from shared.integrations.cursor_agent_client import CursorAgentError
 from shared.integrations.wechat_history import has_voice_transcript
@@ -211,6 +214,68 @@ class AnalyzerPipeline:
             order_lines=lines,
             cancelled=cancelled,
         )
+
+    def reparse_in_range(
+        self,
+        *,
+        chat_ids: list[uuid.UUID],
+        date_from,
+        date_to,
+        user_id: uuid.UUID | None = None,
+    ) -> tuple[AnalyzerRunResult, int, int]:
+        """按查询范围软删订单行并重跑解析（规则优先）。返回 (结果, 删除行数, 排队消息数)。"""
+        if not chat_ids:
+            return AnalyzerRunResult(0, 0, 0, 0, 0, 0), 0, 0
+
+        start, end = self.stats._range_bounds(date_from, date_to)
+        now = datetime.now(timezone.utc)
+
+        lines = list(
+            self.db.execute(
+                select(OrderLine).where(
+                    OrderLine.chat_id.in_(chat_ids),
+                    OrderLine.deleted_at.is_(None),
+                    OrderLine.message_at >= start,
+                    OrderLine.message_at <= end,
+                )
+            ).scalars()
+        )
+        for line in lines:
+            line.deleted_at = now
+            if user_id:
+                line.deleted_by = user_id
+            line.delete_reason = "重跑解析"
+
+        msgs = list(
+            self.db.execute(
+                select(Message).where(
+                    Message.chat_id.in_(chat_ids),
+                    Message.sent_at >= start,
+                    Message.sent_at <= end,
+                )
+            ).scalars()
+        )
+        queued = 0
+        for msg in msgs:
+            if not self._is_analyzable(msg):
+                continue
+            msg.parse_status = "pending"
+            queued += 1
+
+        self.db.commit()
+        log.info(
+            "重跑解析 chats=%s %s~%s queued=%s deleted_lines=%s",
+            len(chat_ids),
+            date_from,
+            date_to,
+            queued,
+            len(lines),
+        )
+
+        result = self.process_pending(limit=min(max(queued, 50), 2000), chat_ids=chat_ids)
+        if user_id:
+            self.stats.mark_stale(user_id)
+        return result, len(lines), queued
 
     def _is_analyzable(self, msg: Message) -> bool:
         if msg.msg_type == "text":
@@ -508,7 +573,8 @@ class AnalyzerPipeline:
         for d in drafts:
             unit = normalize_unit(d.unit or "份")
             qty, unit, qty_review = store_quantity(float(d.quantity), unit)
-            product_name = d.product_name
+            qty_val = qty
+            product_name = strip_at_mentions((d.product_name or "").strip())
             cid = catalog_id
             note = match_note
             price = unit_price_override
@@ -528,19 +594,30 @@ class AnalyzerPipeline:
                     review_status = REVIEW_PENDING
                     note = note or "unknown_product"
 
-            if not is_plausible_order_line(product_name, qty, msg.content):
+            if not is_plausible_order_line(product_name, qty_val, msg.content):
                 continue
-            key = (product_name.strip(), unit, qty)
+            key = (product_name.strip(), unit, qty_val)
             if key in seen:
                 continue
             seen.add(key)
 
             conf_val = float(getattr(d, "confidence", 0.9))
-            conf = "high" if conf_val >= 0.8 else "medium"
-            needs_review = review_status == REVIEW_PENDING or bool(getattr(d, "needs_review", False)) or qty_review
+            if conf_val > AUTO_REVIEW_CONFIDENCE and not qty_review:
+                line_status = REVIEW_AUTO_OK
+                needs_review = False
+            else:
+                line_status = review_status
+                needs_review = (
+                    line_status == REVIEW_PENDING
+                    or bool(getattr(d, "needs_review", False))
+                    or qty_review
+                )
+                if needs_review:
+                    line_status = REVIEW_PENDING
+            conf = bucket_from_score(conf_val, force_review=needs_review)
             amount = Decimal(0)
             if price and price > 0:
-                amount = price * qty
+                amount = price * Decimal(str(qty_val))
 
             line = OrderLine(
                 id=uuid.uuid4(),
@@ -549,14 +626,14 @@ class AnalyzerPipeline:
                 catalog_id=cid,
                 buyer_nickname=d.buyer_nickname or msg.sender_nickname,
                 product_name=product_name,
-                quantity=qty,
+                quantity=qty_val,
                 unit=unit,
                 unit_price=price or Decimal(0),
                 amount_est=amount,
                 raw_text=msg.content,
                 confidence=conf,
                 parse_source=parse_source,
-                review_status=review_status,
+                review_status=line_status,
                 match_note=note,
                 needs_review=needs_review,
                 message_at=msg.sent_at,

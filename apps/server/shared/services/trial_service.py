@@ -36,6 +36,21 @@ def is_trial_active(user: User, *, now: datetime | None = None) -> bool:
     return ends > current
 
 
+def extend_trial_from(user: User, days: int, *, now: datetime | None = None) -> datetime:
+    """从当前有效截止日或此刻起延长试用；过期则从此刻重算。"""
+    current = now or datetime.now(timezone.utc)
+    base = user.trial_ends_at
+    if base is not None:
+        if base.tzinfo is None:
+            base = base.replace(tzinfo=timezone.utc)
+        if base <= current:
+            base = current
+    else:
+        base = current
+    user.trial_ends_at = base + timedelta(days=days)
+    return user.trial_ends_at
+
+
 def trial_days_remaining(user: User, *, now: datetime | None = None) -> int | None:
     if user.trial_ends_at is None:
         return None

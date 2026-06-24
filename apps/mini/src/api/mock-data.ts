@@ -34,8 +34,9 @@ export const MOCK_SUBSCRIPTIONS: Subscription[] = [
 
 export const MOCK_HOME_SUMMARY: HomeSummary = {
   today_orders: 47,
-  subscription_count: MOCK_SUBSCRIPTIONS.length,
+  today_income: 1280.5,
   pending_review: 3,
+  product_rows: [],
 }
 
 export const MOCK_STATS_ROWS: StatsSummary['rows'] = [

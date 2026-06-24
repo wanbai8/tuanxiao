@@ -1,12 +1,10 @@
-@import '@/styles/tokens.scss';
+@use '@/styles/tokens.scss' as *;
 
 /**
- * uni-app 全局样式变量
+ * uni-app 全局样式变量（由构建注入到各组件 SCSS，仅变量、不含 CSS 规则）
  */
 $uni-color-primary: $color-primary;
 $uni-text-color: $color-text;
 $uni-text-color-grey: $color-text-secondary;
 $uni-bg-color: $color-page;
 $uni-border-color: $color-border;
-
-@import '@/styles/common.scss';

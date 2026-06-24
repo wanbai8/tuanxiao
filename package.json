@@ -6,6 +6,8 @@
     "init": "bash scripts/dev-init.sh",
     "dev": "bash scripts/dev.sh",
     "docker:up": "bash scripts/docker-up.sh",
+    "docker:full:up": "bash scripts/wechat-docker-up.sh",
+    "docker:full:down": "docker compose -f infra/docker-compose.yml -f infra/docker-compose.wechat.yml down",
     "docker:down": "docker compose -f infra/docker-compose.yml down",
     "server:dev": "bash scripts/server-dev.sh",
     "server:restart": "bash scripts/server-restart.sh",

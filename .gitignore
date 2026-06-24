@@ -9,6 +9,7 @@ apps/server/data/
 # Config secrets
 config/.env
 config/settings.local.yaml
+config/.env.qiniu
 config/*.key
 
 # IDE
@@ -18,8 +19,15 @@ config/*.key
 
 # Node (mini/admin later)
 node_modules/
+**/node_modules/
 dist/
 unpackage/
+apps/admin/dist/
+apps/mini/dist/
+
+# Python venv (per-app)
+.venv/
+**/.venv/
 
 # Agent harness duplicates (skills live in .cursor/skills)
 .agents/

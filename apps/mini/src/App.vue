@@ -35,8 +35,6 @@ onShow(() => {
 
 
 <style lang="scss">
-
-@import '@/uni.scss';
-
+@use '@/styles/common.scss';
 </style>
 

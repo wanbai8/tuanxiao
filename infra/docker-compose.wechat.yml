@@ -1,0 +1,67 @@
+# 微信容器化叠加层（Linux 微信客户端 + 密钥侧车）
+#
+# 用法：
+#   docker compose -f infra/docker-compose.yml -f infra/docker-compose.wechat.yml up -d
+#   或：npm run docker:full:up
+#
+# 浏览器打开 http://<主机>:5800 登录微信（首次需扫码）
+# 密钥侧车日志：docker logs -f tuanxiao-wechat-keyagent
+
+services:
+  wechat:
+    image: ricwang/docker-wechat:latest
+    container_name: tuanxiao-wechat
+    restart: unless-stopped
+    privileged: true
+    shm_size: "1gb"
+    environment:
+      LANG: zh_CN.UTF-8
+      TZ: ${WOC_TZ:-Asia/Shanghai}
+      USER_ID: "0"
+      GROUP_ID: "0"
+      WEB_AUDIO: "1"
+    ports:
+      - "${WECHAT_WEB_PORT:-5800}:5800"
+      - "${WECHAT_VNC_PORT:-5900}:5900"
+    volumes:
+      # Linux 微信 4.x 数据目录（ricwang 镜像约定）
+      - wechat_xwechat:/root/Documents/xwechat_files
+      - wechat_dotxwechat:/root/.xwechat
+      - wechat_downloads:/root/downloads
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f wechat || pgrep -f WeChat || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
+
+  wechat-keyagent:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.wechat-keyagent
+    container_name: tuanxiao-wechat-keyagent
+    restart: unless-stopped
+    depends_on:
+      wechat:
+        condition: service_healthy
+    # 与微信容器共享 PID 命名空间，才能从进程内存提取 WCDB 密钥
+    pid: "service:wechat"
+    privileged: true
+    cap_add:
+      - SYS_PTRACE
+    environment:
+      TZ: ${WOC_TZ:-Asia/Shanghai}
+      WECHAT_PROCESS_NAME: ${WECHAT_PROCESS_NAME:-wechat}
+      KEYAGENT_INTERVAL_SEC: ${WECHAT_KEYAGENT_INTERVAL_SEC:-300}
+      WECHAT_DATA_GLOB: /data/xwechat_files/*/db_storage
+    volumes:
+      - wechat_xwechat:/data/xwechat_files:ro
+      - wechat_decrypted:/data/decrypted
+      - wechat_keys:/data/keys
+
+volumes:
+  wechat_xwechat:
+  wechat_dotxwechat:
+  wechat_downloads:
+  wechat_decrypted:
+  wechat_keys:

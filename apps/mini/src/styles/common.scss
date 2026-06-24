@@ -1,4 +1,4 @@
-@import './tokens.scss';
+@use './tokens.scss' as *;
 
 page {
   background-color: $color-page;

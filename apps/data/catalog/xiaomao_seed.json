@@ -1,0 +1,880 @@
+{
+  "generated_at": "2026-06-24T05:00:43.639175+00:00",
+  "user_id": "8932acca-33ea-4dfd-9982-924781e090e0",
+  "source": "order_lines + group announcements",
+  "chats": [
+    "🔴小毛真选㊣欢乐团购1️⃣群",
+    "🔴小毛真选㊣欢乐团购2️⃣群",
+    "🔴小毛真选㊣欢乐团购3️⃣群",
+    "🔴小毛真选逐南味服务群4️⃣"
+  ],
+  "product_count": 30,
+  "products": [
+    {
+      "canonical_name": "紫洋芋",
+      "unit": "公斤",
+      "unit_price": 7.9,
+      "spec": "丽江紫洋芋大果",
+      "category": "蔬菜",
+      "short_desc": "农科院丽江紫洋芋",
+      "tags": [
+        "蔬菜",
+        "洋芋"
+      ],
+      "is_weighted": true,
+      "enabled": true,
+      "status": "active",
+      "aliases": [
+        "丽江紫洋芋",
+        "紫土豆"
+      ],
+      "stats": {
+        "line_count": 13,
+        "total_qty": 35,
+        "units_seen": [
+          "公斤",
+          "斤"
+        ]
+      }
+    },
+    {
+      "canonical_name": "生蚝",
+      "unit": "件",
+      "unit_price": 18.9,
+      "spec": "中大蚝14~16个/件",
+      "category": "海鲜",
+      "short_desc": "鹅蛋牌深海生蚝，泡沫箱装",
+      "tags": [
+        "海鲜",
+        "生蚝"
+      ],
+      "is_weighted": false,
+      "enabled": true,
+      "status": "active",
+      "aliases": [
+        "深海生蚝",
+        "鹅蛋生蚝"
+      ],
+      "stats": {
+        "line_count": 10,
+        "total_qty": 16,
+        "units_seen": [
+          "个",
+          "件"
+        ]
+      }
+    },
+    {
+      "canonical_name": "荔枝",
+      "unit": "公斤",
+      "unit_price": 68.0,
+      "spec": "中大果无核荔枝",
+      "category": "水果",
+      "short_desc": "有机无核荔枝，基地直采",
+      "tags": [
+        "水果",
+        "荔枝"
+      ],
+      "is_weighted": true,
+      "enabled": true,
+      "status": "active",
+      "aliases": [
+        "无核荔枝",
+        "有机荔枝"
+      ],
+      "stats": {
+        "line_count": 10,
+        "total_qty": 19,
+        "units_seen": [
+          "件",
+          "公斤"
+        ]
+      }
+    },
+    {
+      "canonical_name": "莲雾",
+      "unit": "公斤",
+      "unit_price": 29.0,
+      "spec": "海南黑金刚大果",
+      "category": "水果",
+      "short_desc": "黑金刚莲雾，含水量高",
+      "tags": [
+        "水果",
+        "莲雾"
+      ],
+      "is_weighted": true,
+      "enabled": true,
+      "status": "active",
+      "aliases": [
+        "海南莲雾",
+        "连雾",
+        "黑金刚莲雾"
+      ],
+      "stats": {
+        "line_count": 8,
+        "total_qty": 11,
+        "units_seen": [
+          "公斤",
+          "斤"
+        ]
+      }
+    },
+    {
+      "canonical_name": "黄心瓜",
+      "unit": "个",
+      "unit_price": 15.9,
+      "spec": "约2公斤/个",
+      "category": "水果",
+      "short_desc": "厚尊黄心瓜福利瓜",
+      "tags": [
+        "水果",
+        "瓜"
+      ],
+      "is_weighted": false,
+      "enabled": true,
+      "status": "active",
+      "aliases": [
+        "厚尊黄心瓜",
+        "黄心油桃"
+      ],
+      "stats": {
+        "line_count": 8,
+        "total_qty": 9,
+        "units_seen": [
+          "个"
+        ]
+      }
+    },
+    {
+      "canonical_name": "小香粽",
+      "unit": "袋",
+      "unit_price": 0,
+      "spec": "",
+      "category": "节庆",
+      "short_desc": "小香粽",
+      "tags": [
+        "端午",
+        "粽子"
+      ],
+      "is_weighted": false,
+      "enabled": true,
+      "status": "active",
+      "aliases": [],
+      "stats": {
+        "line_count": 6,
+        "total_qty": 7,
+        "units_seen": [
+          "份",
+          "袋"
+        ]
+      }
+    },
+    {
+      "canonical_name": "火烧肉米线",
+      "unit": "份",
+      "unit_price": 14.9,
+      "spec": "云边腾冲招牌火烧肉干拌",
+      "category": "米线小吃",
+      "short_desc": "火烧肉干拌米线",
+      "tags": [
+        "米线",
+        "熟食"
+      ],
+      "is_weighted": false,
+      "enabled": true,
+      "status": "active",
+      "aliases": [
+        "火烧肉干拌米线",
+        "腾冲火烧肉米线"
+      ],
+      "stats": {
+        "line_count": 6,
+        "total_qty": 6,
+        "units_seen": [
+          "份"
+        ]
+      }
+    },
+    {
+      "canonical_name": "挂饰",
+      "unit": "个",
+      "unit_price": 0,
+      "spec": "",
+      "category": "百货",
+      "short_desc": "平安挂饰",
+      "tags": [
+        "节庆"
+      ],
+      "is_weighted": false,
+      "enabled": true,
+      "status": "active",
+      "aliases": [
+        "平安挂饰",
+        "掛饰"
+      ],
+      "stats": {
+        "line_count": 5,
+        "total_qty": 7,
+        "units_seen": [
+          "个"
+        ]
+      }
+    },
+    {
+      "canonical_name": "混合卷粉",
+      "unit": "份",
+      "unit_price": 14.0,
+      "spec": "董家湾76号",
+      "category": "米线小吃",
+      "short_desc": "越南小卷粉混合口味",
+      "tags": [
+        "卷粉",
+        "小吃"
+      ],
+      "is_weighted": false,
+      "enabled": true,
+      "status": "active",
+      "aliases": [
+        "小卷粉",
+        "董家湾卷粉"
+      ],
+      "stats": {
+        "line_count": 5,
+        "total_qty": 5,
+        "units_seen": [
+          "份"
+        ]
+      }
+    },
+    {
+      "canonical_name": "凉米线",
+      "unit": "份",
+      "unit_price": 14.9,
+      "spec": "火烧肉凉米线",
+      "category": "米线小吃",
+      "short_desc": "云边腾冲火烧肉凉米线",
+      "tags": [
+        "米线"
+      ],
+      "is_weighted": false,
+      "enabled": true,
+      "status": "active",
+      "aliases": [
+        "火烧肉凉米线",
+        "菠萝火烧肉凉米线"
+      ],
+      "stats": {
+        "line_count": 4,
+        "total_qty": 6,
+        "units_seen": [
+          "份"
+        ]
+      }
+    },
+    {
+      "canonical_name": "李子",
+      "unit": "公斤",
+      "unit_price": 19.0,
+      "spec": "五月脆李子",
+      "category": "水果",
+      "short_desc": "姨妈家生态五月脆",
+      "tags": [
+        "水果",
+        "李子"
+      ],
+      "is_weighted": true,
+      "enabled": true,
+      "status": "active",
+      "aliases": [
+        "五月脆",
+        "五月脆李子"
+      ],
+      "stats": {
+        "line_count": 4,
+        "total_qty": 5,
+        "units_seen": [
+          "公斤",
+          "半公斤",
+          "斤"
+        ]
+      }
+    },
+    {
+      "canonical_name": "回饼",
+      "unit": "盒",
+      "unit_price": 22.0,
+      "spec": "500克/盒",
+      "category": "点心",
+      "short_desc": "个旧冬瓜回饼",
+      "tags": [
+        "点心",
+        "个旧"
+      ],
+      "is_weighted": false,
+      "enabled": true,
+      "status": "active",
+      "aliases": [
+        "个旧回饼",
+        "冬瓜回饼"
+      ],
+      "stats": {
+        "line_count": 3,
+        "total_qty": 3,
+        "units_seen": [
+          "盒"
+        ]
+      }
+    },
+    {
+      "canonical_name": "西瓜",
+      "unit": "个",
+      "unit_price": 0,
+      "spec": "",
+      "category": "水果",
+      "short_desc": "时令西瓜",
+      "tags": [
+        "水果",
+        "西瓜"
+      ],
+      "is_weighted": false,
+      "enabled": true,
+      "status": "active",
+      "aliases": [
+        "小西瓜"
+      ],
+      "stats": {
+        "line_count": 3,
+        "total_qty": 4,
+        "units_seen": [
+          "个",
+          "份"
+        ]
+      }
+    },
+    {
+      "canonical_name": "卷粉",
+      "unit": "份",
+      "unit_price": 14.0,
+      "spec": "",
+      "category": "米线小吃",
+      "short_desc": "凉卷粉/卷粉",
+      "tags": [
+        "卷粉"
+      ],
+      "is_weighted": false,
+      "enabled": true,
+      "status": "active",
+      "aliases": [
+        "凉卷粉"
+      ],
+      "stats": {
+        "line_count": 2,
+        "total_qty": 2,
+        "units_seen": [
+          "份"
+        ]
+      }
+    },
+    {
+      "canonical_name": "叉烧包",
+      "unit": "份",
+      "unit_price": 8.5,
+      "spec": "5个/份",
+      "category": "点心",
+      "short_desc": "桃源破酥叉烧包",
+      "tags": [
+        "包子",
+        "破酥包"
+      ],
+      "is_weighted": false,
+      "enabled": true,
+      "status": "active",
+      "aliases": [
+        "破酥叉烧包"
+      ],
+      "stats": {
+        "line_count": 2,
+        "total_qty": 5,
+        "units_seen": [
+          "份"
+        ]
+      }
+    },
+    {
+      "canonical_name": "木耳",
+      "unit": "份",
+      "unit_price": 14.0,
+      "spec": "",
+      "category": "米线小吃",
+      "short_desc": "卷粉木耳馅（接龙「1份木耳」常指卷粉）",
+      "tags": [
+        "卷粉"
+      ],
+      "is_weighted": false,
+      "enabled": true,
+      "status": "active",
+      "aliases": [],
+      "stats": {
+        "line_count": 2,
+        "total_qty": 2,
+        "units_seen": [
+          "份"
+        ]
+      }
+    },
+    {
+      "canonical_name": "泡鲁达",
+      "unit": "份",
+      "unit_price": 12.0,
+      "spec": "董家湾76号",
+      "category": "饮品甜点",
+      "short_desc": "傣味泡鲁达",
+      "tags": [
+        "甜品"
+      ],
+      "is_weighted": false,
+      "enabled": true,
+      "status": "active",
+      "aliases": [
+        "@②土特产店-小毛 泡鲁达",
+        "好鲁达"
+      ],
+      "stats": {
+        "line_count": 2,
+        "total_qty": 3,
+        "units_seen": [
+          "份"
+        ]
+      }
+    },
+    {
+      "canonical_name": "粽子",
+      "unit": "个",
+      "unit_price": 0,
+      "spec": "",
+      "category": "节庆",
+      "short_desc": "传统粽子",
+      "tags": [
+        "端午"
+      ],
+      "is_weighted": false,
+      "enabled": true,
+      "status": "active",
+      "aliases": [],
+      "stats": {
+        "line_count": 2,
+        "total_qty": 3,
+        "units_seen": [
+          "个",
+          "份"
+        ]
+      }
+    },
+    {
+      "canonical_name": "乳饼",
+      "unit": "份",
+      "unit_price": 55.0,
+      "spec": "500克/份",
+      "category": "特产",
+      "short_desc": "大理乳扇/乳饼",
+      "tags": [
+        "大理",
+        "乳制品"
+      ],
+      "is_weighted": false,
+      "enabled": true,
+      "status": "active",
+      "aliases": [
+        "乳扇",
+        "大理乳扇"
+      ],
+      "stats": {
+        "line_count": 1,
+        "total_qty": 1,
+        "units_seen": [
+          "个"
+        ]
+      }
+    },
+    {
+      "canonical_name": "牛奶",
+      "unit": "份",
+      "unit_price": 0,
+      "spec": "",
+      "category": "饮品甜点",
+      "short_desc": "泡鲁达搭配牛奶等",
+      "tags": [
+        "饮品"
+      ],
+      "is_weighted": false,
+      "enabled": true,
+      "status": "active",
+      "aliases": [],
+      "stats": {
+        "line_count": 1,
+        "total_qty": 1,
+        "units_seen": [
+          "份"
+        ]
+      }
+    },
+    {
+      "canonical_name": "粉蒸牛肉",
+      "unit": "份",
+      "unit_price": 0,
+      "spec": "",
+      "category": "熟食",
+      "short_desc": "粉蒸牛肉",
+      "tags": [
+        "熟食"
+      ],
+      "is_weighted": false,
+      "enabled": true,
+      "status": "active",
+      "aliases": [],
+      "stats": {
+        "line_count": 1,
+        "total_qty": 1,
+        "units_seen": [
+          "份"
+        ]
+      }
+    },
+    {
+      "canonical_name": "芒果",
+      "unit": "公斤",
+      "unit_price": 14.9,
+      "spec": "太阳蜜芒",
+      "category": "水果",
+      "short_desc": "太阳蜜芒，核薄肉厚",
+      "tags": [
+        "水果",
+        "芒果"
+      ],
+      "is_weighted": true,
+      "enabled": true,
+      "status": "active",
+      "aliases": [
+        "太阳蜜芒",
+        "蜜芒"
+      ],
+      "stats": {
+        "line_count": 1,
+        "total_qty": 2,
+        "units_seen": [
+          "公斤"
+        ]
+      }
+    },
+    {
+      "canonical_name": "菖蒲",
+      "unit": "份",
+      "unit_price": 0,
+      "spec": "",
+      "category": "节庆",
+      "short_desc": "端午菖蒲",
+      "tags": [
+        "端午"
+      ],
+      "is_weighted": false,
+      "enabled": true,
+      "status": "active",
+      "aliases": [
+        "菖蒲艾叶"
+      ],
+      "stats": {
+        "line_count": 1,
+        "total_qty": 2,
+        "units_seen": [
+          "份"
+        ]
+      }
+    },
+    {
+      "canonical_name": "蒜蓉酥皮鸡脚",
+      "unit": "盒",
+      "unit_price": 0,
+      "spec": "",
+      "category": "熟食",
+      "short_desc": "蒜蓉酥皮鸡脚",
+      "tags": [
+        "熟食"
+      ],
+      "is_weighted": false,
+      "enabled": true,
+      "status": "active",
+      "aliases": [],
+      "stats": {
+        "line_count": 1,
+        "total_qty": 1,
+        "units_seen": [
+          "盒"
+        ]
+      }
+    },
+    {
+      "canonical_name": "香菇卷粉",
+      "unit": "份",
+      "unit_price": 14.0,
+      "spec": "董家湾76号香菇馅",
+      "category": "米线小吃",
+      "short_desc": "董家湾香菇小卷粉",
+      "tags": [
+        "卷粉"
+      ],
+      "is_weighted": false,
+      "enabled": true,
+      "status": "active",
+      "aliases": [
+        "小卷粉香菇",
+        "香菇小卷粉"
+      ],
+      "stats": {
+        "line_count": 1,
+        "total_qty": 2,
+        "units_seen": [
+          "份"
+        ]
+      }
+    },
+    {
+      "canonical_name": "鲜肉包",
+      "unit": "盒",
+      "unit_price": 0,
+      "spec": "",
+      "category": "点心",
+      "short_desc": "鲜肉包",
+      "tags": [
+        "包子"
+      ],
+      "is_weighted": false,
+      "enabled": true,
+      "status": "active",
+      "aliases": [],
+      "stats": {
+        "line_count": 1,
+        "total_qty": 4,
+        "units_seen": [
+          "盒"
+        ]
+      }
+    },
+    {
+      "canonical_name": "鸡蛋",
+      "unit": "板",
+      "unit_price": 0,
+      "spec": "",
+      "category": "生鲜",
+      "short_desc": "土鸡蛋",
+      "tags": [
+        "鸡蛋"
+      ],
+      "is_weighted": false,
+      "enabled": true,
+      "status": "active",
+      "aliases": [],
+      "stats": {
+        "line_count": 1,
+        "total_qty": 1,
+        "units_seen": [
+          "板"
+        ]
+      }
+    },
+    {
+      "canonical_name": "鹅掌",
+      "unit": "只",
+      "unit_price": 6.0,
+      "spec": "",
+      "category": "熟食",
+      "short_desc": "富民卤鹅掌",
+      "tags": [
+        "卤味"
+      ],
+      "is_weighted": false,
+      "enabled": true,
+      "status": "active",
+      "aliases": [],
+      "stats": {
+        "line_count": 1,
+        "total_qty": 3,
+        "units_seen": [
+          "个"
+        ]
+      }
+    },
+    {
+      "canonical_name": "黄焖鸡",
+      "unit": "份",
+      "unit_price": 39.9,
+      "spec": "净鸡500克/份",
+      "category": "熟食",
+      "short_desc": "沾益辣子鸡/黄焖鸡现炒",
+      "tags": [
+        "熟食",
+        "鸡肉"
+      ],
+      "is_weighted": false,
+      "enabled": true,
+      "status": "active",
+      "aliases": [
+        "沾益辣子鸡",
+        "辣子鸡"
+      ],
+      "stats": {
+        "line_count": 1,
+        "total_qty": 1,
+        "units_seen": [
+          "份"
+        ]
+      }
+    },
+    {
+      "canonical_name": "木耳卷粉",
+      "unit": "份",
+      "unit_price": 14.0,
+      "spec": "董家湾76号",
+      "category": "米线小吃",
+      "short_desc": "董家湾木耳小卷粉",
+      "tags": [
+        "卷粉"
+      ],
+      "is_weighted": false,
+      "enabled": true,
+      "status": "active",
+      "aliases": [],
+      "stats": {
+        "line_count": 0,
+        "total_qty": 0,
+        "units_seen": []
+      }
+    }
+  ],
+  "samples": {
+    "紫洋芋": [
+      "紫洋芋2公斤",
+      "紫洋芋3斤",
+      "紫洋芋5kg",
+      "紫洋芋1kg",
+      "紫洋芋两斤"
+    ],
+    "生蚝": [
+      "订两件生蚝，谢谢。",
+      "生蚝2件",
+      "生蚝两件",
+      "1件生蚝",
+      "生蚝一件"
+    ],
+    "荔枝": [
+      "荔枝1件",
+      "荔枝四件",
+      "荔枝两件",
+      "荔枝2件",
+      "荔枝3件"
+    ],
+    "莲雾": [
+      "莲雾1kg",
+      "莲雾1公斤",
+      "莲雾2公斤",
+      "连雾一斤"
+    ],
+    "黄心瓜": [
+      "黄心瓜1个",
+      "黄心瓜一个",
+      "黄心瓜2个"
+    ],
+    "小香粽": [
+      "小香粽 1 份",
+      "小香粽1袋",
+      "小香粽2袋",
+      "小香粽一袋"
+    ],
+    "火烧肉米线": [
+      "火烧肉米线1份",
+      "火烧肉米线一份"
+    ],
+    "挂饰": [
+      "挂饰1个",
+      "挂饰3个",
+      "掛饰1个",
+      "平安挂饰一个"
+    ],
+    "混合卷粉": [
+      "混合卷粉1份",
+      "混合卷粉一份"
+    ],
+    "凉米线": [
+      "凉米线2份、卷粉丨份",
+      "凉米线1份、卷粉1份",
+      "牛奶1 火烧肉凉米线2",
+      "菠萝火烧肉凉米线一份"
+    ],
+    "李子": [
+      "李子1斤",
+      "李子1公斤",
+      "李子2公斤",
+      "@土特产店-小毛 帮我留2个西瓜，昨天买的李子也还要半公斤。[抱拳]"
+    ],
+    "回饼": [
+      "回饼1盒"
+    ],
+    "西瓜": [
+      "帮我留个西瓜",
+      "西瓜1个",
+      "@土特产店-小毛 帮我留2个西瓜，昨天买的李子也还要半公斤。[抱拳]"
+    ],
+    "卷粉": [
+      "凉卷粉1份",
+      "凉米线1份、卷粉1份"
+    ],
+    "叉烧包": [
+      "4份叉烧包",
+      "老板，我要订一份叉烧包"
+    ],
+    "木耳": [
+      "1份木耳"
+    ],
+    "泡鲁达": [
+      "@②土特产店-小毛 泡鲁达2份",
+      "好鲁达一份"
+    ],
+    "粽子": [
+      "小毛，明天帮我留一份粽子",
+      "@小毛2 我有两个粽子和两份菖蒲"
+    ],
+    "乳饼": [
+      "粉蒸牛肉3合，乳饼1个"
+    ],
+    "牛奶": [
+      "牛奶1 火烧肉凉米线2"
+    ],
+    "粉蒸牛肉": [
+      "粉蒸牛肉1份"
+    ],
+    "芒果": [
+      "芒果2公斤"
+    ],
+    "菖蒲": [
+      "@小毛2 我有两个粽子和两份菖蒲"
+    ],
+    "蒜蓉酥皮鸡脚": [
+      "妃子笑2件，蒜蓉酥皮鸡脚一盒"
+    ],
+    "香菇卷粉": [
+      "小卷粉香菇2份"
+    ],
+    "鲜肉包": [
+      "鲜肉包4盒"
+    ],
+    "鸡蛋": [
+      "鸡蛋1板"
+    ],
+    "鹅掌": [
+      "鹅掌3个"
+    ],
+    "黄焖鸡": [
+      "黄焖鸡1份"
+    ],
+    "木耳卷粉": []
+  }
+}

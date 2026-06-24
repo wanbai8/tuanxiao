@@ -29,6 +29,10 @@
           <text>{{ healthOk ? '连接正常' : '连接失败' }}</text>
         </view>
       </view>
+      <view class="menu-item tap" @tap="goCatalog">
+        <text class="menu-label">产品管理</text>
+        <text class="menu-arrow">›</text>
+      </view>
       <view class="menu-item tap" @tap="goGuide">
         <text class="menu-label">使用说明</text>
         <text class="menu-arrow">›</text>
@@ -120,6 +124,10 @@ function showAbout() {
   })
 }
 
+function goCatalog() {
+  uni.navigateTo({ url: '/pages/catalog/list' })
+}
+
 function goGuide() {
   uni.navigateTo({ url: '/pages/mine/guide' })
 }
@@ -138,7 +146,6 @@ function handleLogout() {
 </script>
 
 <style lang="scss" scoped>
-@import '@/styles/tokens.scss';
 
 .page {
   min-height: 100vh;

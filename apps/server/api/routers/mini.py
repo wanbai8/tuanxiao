@@ -1,5 +1,7 @@
 import asyncio
+from datetime import datetime
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from fastapi.responses import FileResponse
@@ -8,6 +10,7 @@ from sqlalchemy.orm import Session
 from api.deps import get_current_leader, get_database
 from api.routers.mini_query import parse_date, parse_uuid_list
 from shared.models.user import User
+from shared.models.chat import Chat
 from shared.schemas.mini import (
     AvailableChatOut,
     AvailableChatsResponse,
@@ -19,15 +22,18 @@ from shared.schemas.mini import (
     ExportPreviewOut,
     ExportResponse,
     HomeSummaryOut,
+    OrderLineBundleOut,
     OrderLineCreate,
     OrderLineOut,
     OrderLineUpdate,
     OrderListResponse,
     StatsSummaryOut,
     StatsSummaryRowOut,
+    StatsReparseOut,
     StatsSyncOut,
     SubscriptionListResponse,
     SubscriptionOut,
+    SubscriptionShortNameUpdate,
 )
 from shared.services.broadcast_service import BroadcastService, ExportService, run_broadcast_job
 from shared.services.chat_service import ChatService
@@ -35,6 +41,7 @@ from shared.services.order_line_service import OrderLineService
 from shared.services.stats_service import StatsService
 from shared.services.subscription_service import SubscriptionService
 from shared.services.sync_service import FAST_QUERY_SYNC, SyncResult, sync_before_query_in_thread
+from shared.chat_display import chat_display_name
 
 router = APIRouter(tags=["mini"])
 
@@ -55,10 +62,13 @@ def _sync_out(result: SyncResult) -> StatsSyncOut:
 
 def _sub_out(sub, chat) -> SubscriptionOut:
     last_at = chat.last_message_at.isoformat() if chat.last_message_at else ""
+    short = (sub.short_name or "").strip()
     return SubscriptionOut(
         id=str(sub.id),
         chat_id=str(chat.id),
         name=chat.name,
+        short_name=short,
+        display_name=chat_display_name(chat.name, short),
         status="collecting" if sub.enabled else "active",
         last_message_at=last_at,
         last_message_preview=chat.last_message_preview or "",
@@ -76,10 +86,12 @@ async def chats_available(
         AvailableChatOut(
             chat_id=str(chat.id),
             name=chat.name,
+            short_name=short or "",
+            display_name=chat_display_name(chat.name, short),
             last_message_preview=chat.last_message_preview or "",
             subscribed=subscribed,
         )
-        for chat, subscribed in pairs
+        for chat, subscribed, short in pairs
     ]
     return AvailableChatsResponse(items=items)
 
@@ -119,13 +131,36 @@ def delete_subscription(
     SubscriptionService(db).cancel(user.id, subscription_id)
 
 
+@router.patch("/subscriptions/{chat_id}/short-name", response_model=SubscriptionOut)
+def update_subscription_short_name(
+    chat_id: UUID,
+    body: SubscriptionShortNameUpdate,
+    db: Session = Depends(get_database),
+    user: User = Depends(get_current_leader),
+) -> SubscriptionOut:
+    sub = SubscriptionService(db).update_short_name(user.id, chat_id, body.short_name)
+    chat = db.get(Chat, chat_id)
+    if chat is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="群不存在")
+    return _sub_out(sub, chat)
+
+
 @router.get("/home/summary", response_model=HomeSummaryOut)
-def home_summary(
+async def home_summary(
+    sync: bool = Query(default=False, description="下拉刷新时同步群消息并解析"),
     db: Session = Depends(get_database),
     user: User = Depends(get_current_leader),
 ) -> HomeSummaryOut:
+    chat_ids = SubscriptionService(db).chat_ids_for_user(user.id)
+    if sync and chat_ids:
+        await asyncio.to_thread(sync_before_query_in_thread, user.id, chat_ids, **FAST_QUERY_SYNC)
     data = SubscriptionService(db).home_summary(user.id)
-    return HomeSummaryOut(**data)
+    return HomeSummaryOut(
+        today_orders=data["today_orders"],
+        today_income=data["today_income"],
+        pending_review=data["pending_review"],
+        product_rows=[StatsSummaryRowOut(**r) for r in data.get("product_rows", [])],
+    )
 
 
 @router.get("/stats/summary", response_model=StatsSummaryOut)
@@ -134,6 +169,7 @@ async def stats_summary(
     from_: str = Query(alias="from"),
     to: str = Query(),
     sync: bool = Query(default=True, description="查询前是否同步最新消息并解读"),
+    only_published_today: bool = Query(default=False, description="仅统计当日开团产品"),
     db: Session = Depends(get_database),
     user: User = Depends(get_current_leader),
 ) -> StatsSummaryOut:
@@ -145,8 +181,13 @@ async def stats_summary(
         sync_result = await asyncio.to_thread(
             sync_before_query_in_thread, user.id, ids, **FAST_QUERY_SYNC
         )
-    rows, total = StatsService(db).summary_rows(user.id, ids, d_from, d_to)
-    pending = StatsService(db).pending_review_count(user.id, ids, d_from, d_to)
+    published_on = datetime.now(ZoneInfo("Asia/Shanghai")).date() if only_published_today else None
+    rows, total = StatsService(db).summary_rows(
+        user.id, ids, d_from, d_to, published_on=published_on
+    )
+    pending = StatsService(db).pending_review_count(
+        user.id, ids, d_from, d_to, published_on=published_on
+    )
     return StatsSummaryOut(
         rows=[StatsSummaryRowOut(**r) for r in rows],
         total_amount=total,
@@ -172,20 +213,44 @@ async def stats_orders(
         await asyncio.to_thread(
             sync_before_query_in_thread, user.id, ids, **FAST_QUERY_SYNC
         )
-    svc = StatsService(db)
-    lines, products = svc.order_lines(
+    svc = OrderLineService(db)
+    lines, products = StatsService(db).order_lines(
         user.id, ids, d_from, d_to, product=product or None
     )
-    names = OrderLineService(db).chat_name_map(lines)
-    stale = svc.is_stale(user.id, ids, d_from, d_to)
+    stale = StatsService(db).is_stale(user.id, ids, d_from, d_to)
     return OrderListResponse(
-        items=[
-            OrderLineOut(**OrderLineService.to_out(line, names.get(line.chat_id, "")))
-            for line in lines
-        ],
+        items=[OrderLineOut(**row) for row in svc.lines_to_out(lines, user_id=user.id)],
         total=len(lines),
         stats_stale=stale,
         products=products,
+    )
+
+
+@router.get("/stats/pending", response_model=OrderListResponse)
+async def stats_pending_orders(
+    chat_ids: str = Query(default=""),
+    from_: str = Query(alias="from"),
+    to: str = Query(),
+    sync: bool = Query(default=True, description="查询前是否同步最新消息并解读"),
+    db: Session = Depends(get_database),
+    user: User = Depends(get_current_leader),
+) -> OrderListResponse:
+    ids = parse_uuid_list(chat_ids)
+    if not ids:
+        ids = SubscriptionService(db).chat_ids_for_user(user.id)
+    d_from = parse_date(from_)
+    d_to = parse_date(to)
+    if sync and ids:
+        await asyncio.to_thread(
+            sync_before_query_in_thread, user.id, ids, **FAST_QUERY_SYNC
+        )
+    svc = OrderLineService(db)
+    lines = StatsService(db).pending_order_lines(user.id, ids, d_from, d_to)
+    return OrderListResponse(
+        items=[OrderLineOut(**row) for row in svc.lines_to_out(lines, user_id=user.id)],
+        total=len(lines),
+        stats_stale=False,
+        products=[],
     )
 
 
@@ -200,6 +265,52 @@ def stats_regenerate(
     ids = parse_uuid_list(chat_ids)
     StatsService(db).regenerate(user.id, ids, parse_date(from_), parse_date(to))
     return {"ok": True}
+
+
+@router.post("/stats/reparse", response_model=StatsReparseOut)
+async def stats_reparse(
+    chat_ids: str = Query(default=""),
+    from_: str = Query(alias="from"),
+    to: str = Query(),
+    db: Session = Depends(get_database),
+    user: User = Depends(get_current_leader),
+) -> StatsReparseOut:
+    from analyzer.pipeline import AnalyzerPipeline
+
+    ids = parse_uuid_list(chat_ids)
+    if not ids:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="请选择群聊")
+    d_from = parse_date(from_)
+    d_to = parse_date(to)
+    if not StatsService(db)._resolve_chat_ids(user.id, ids):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="无有效订阅群")
+
+    def _run():
+        from shared.db.session import get_session_factory
+
+        thread_db = get_session_factory()()
+        try:
+            stats = StatsService(thread_db)
+            resolved_ids = stats._resolve_chat_ids(user.id, ids)
+            pipe = AnalyzerPipeline(thread_db, use_llm_fallback=True)
+            return pipe.reparse_in_range(
+                chat_ids=resolved_ids,
+                date_from=d_from,
+                date_to=d_to,
+                user_id=user.id,
+            )
+        finally:
+            thread_db.close()
+
+    result, deleted_lines, queued = await asyncio.to_thread(_run)
+    return StatsReparseOut(
+        messages_queued=queued,
+        parsed=result.parsed,
+        skipped=result.skipped,
+        failed=result.failed,
+        order_lines=result.order_lines,
+        deleted_lines=deleted_lines,
+    )
 
 
 @router.get("/stats/export/preview", response_model=ExportPreviewOut)
@@ -262,16 +373,18 @@ def download_export(
     return FileResponse(path, filename=filename, media_type=media)
 
 
-@router.get("/order-lines/{line_id}", response_model=OrderLineOut)
+@router.get("/order-lines/{line_id}", response_model=OrderLineBundleOut)
 def get_order_line(
     line_id: UUID,
     db: Session = Depends(get_database),
     user: User = Depends(get_current_leader),
-) -> OrderLineOut:
+) -> OrderLineBundleOut:
     svc = OrderLineService(db)
-    line = svc.get(user.id, line_id)
-    names = svc.chat_name_map([line])
-    return OrderLineOut(**svc.to_out(line, names.get(line.chat_id, "")))
+    lines, raw_text = svc.get_bundle(user.id, line_id)
+    return OrderLineBundleOut(
+        items=[OrderLineOut(**row) for row in svc.lines_to_out(lines, user_id=user.id)],
+        raw_text=raw_text,
+    )
 
 
 @router.post("/order-lines", response_model=OrderLineOut, status_code=201)
@@ -290,8 +403,7 @@ def create_order_line(
         unit=body.unit,
         remark=body.remark,
     )
-    names = svc.chat_name_map([line])
-    return OrderLineOut(**svc.to_out(line, names.get(line.chat_id, "")))
+    return OrderLineOut(**svc.line_to_out(line, user_id=user.id))
 
 
 @router.patch("/order-lines/{line_id}", response_model=OrderLineOut)
@@ -312,8 +424,7 @@ def update_order_line(
         unit=body.unit,
         remark=body.remark,
     )
-    names = svc.chat_name_map([line])
-    return OrderLineOut(**svc.to_out(line, names.get(line.chat_id, "")))
+    return OrderLineOut(**svc.line_to_out(line, user_id=user.id))
 
 
 @router.delete("/order-lines/{line_id}", status_code=204)
@@ -323,6 +434,17 @@ def delete_order_line(
     user: User = Depends(get_current_leader),
 ) -> None:
     OrderLineService(db).soft_delete(user.id, line_id)
+
+
+@router.post("/order-lines/{line_id}/approve", response_model=OrderLineOut)
+def approve_order_line(
+    line_id: UUID,
+    db: Session = Depends(get_database),
+    user: User = Depends(get_current_leader),
+) -> OrderLineOut:
+    svc = OrderLineService(db)
+    line = svc.approve_review(user.id, line_id)
+    return OrderLineOut(**svc.line_to_out(line, user_id=user.id))
 
 
 @router.post("/broadcasts", response_model=BroadcastJobOut, status_code=201)

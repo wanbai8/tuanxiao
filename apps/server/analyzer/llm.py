@@ -8,6 +8,9 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from analyzer.quantity import normalize_qty_unit
+from analyzer.text_clean import strip_at_mentions
+from analyzer.trust import AUTO_REVIEW_CONFIDENCE
 from shared.integrations.cursor_agent_client import (
     CursorAgentError,
     CursorPromptResult,
@@ -34,8 +37,9 @@ MESSAGE_ANALYZE_PROMPT = """你是团效助手微信群接龙解析器。根据�
 - action：none=闲聊/询价/公告/无关；order=新下单；cancel=取消不要了；modify=改成/换成（先取消旧品再下新品）
 - orders：每项 {{ "product_name": "仅商品名", "quantity": 数字, "unit": "份|个|斤|公斤|kg|盒|两|半斤", "spec": "" }}
 - cancel_products：要取消的商品名列表（字符串数组）
-- 一条消息可含多个 orders；quantity 必须 > 0（半斤用 quantity=0.5, unit=斤）
+- 半公斤/半斤 → 换算为公斤（1斤=0.5公斤，半斤=0.25公斤；禁止 quantity=1, unit=半公斤）
 - product_name 禁止填入整句原文、禁止填入价格（含「元」「现价」「原价」）、禁止 emoji 促销语
+- product_name 禁止 @提及（@团长/@店铺名），只填商品名本身
 - 团长促销/到货通知/报量号召（无具体下单）→ action=none
 
 判定要点（来自真实群聊）：
@@ -146,7 +150,7 @@ def _item_to_draft(
     buyer: str,
     msg_confidence: float,
 ) -> ParsedOrderDraft | None:
-    name = str(item.get("product_name") or "").strip()
+    name = strip_at_mentions(str(item.get("product_name") or "").strip())
     if not name or len(name) < 2 or _is_bad_product_name(name):
         return None
     try:
@@ -156,6 +160,7 @@ def _item_to_draft(
     if qty <= 0 or qty > 200:
         return None
     unit = str(item.get("unit") or "份").strip() or "份"
+    qty, unit = normalize_qty_unit(qty, unit)
     spec = str(item.get("spec") or "").strip()
     conf = msg_confidence
     return ParsedOrderDraft(
@@ -165,7 +170,7 @@ def _item_to_draft(
         unit=unit,
         spec=spec,
         confidence=conf,
-        needs_review=conf < 0.75 or len(name) > 20,
+        needs_review=conf <= AUTO_REVIEW_CONFIDENCE or len(name) > 20,
         raw_text=message_text,
     )
 

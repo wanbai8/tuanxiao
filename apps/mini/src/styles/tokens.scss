@@ -8,5 +8,10 @@ $color-border: #e8e8e8;
 $color-bg: #f5f5f5;
 $color-page: #fafafa;
 $color-wechat: #07c160;
+// 可信度路况色：越浅越安全，越深越需关注
+$trust-safe: #52c41a;
+$trust-caution: #fadb14;
+$trust-warning: #fa8c16;
+$trust-danger: #a8071a;
 $radius-card: 16rpx;
 $radius-button: 12rpx;

@@ -1,8 +1,7 @@
-from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from api.deps import get_current_admin, get_database
@@ -10,6 +9,7 @@ from shared.models.user import User
 from shared.schemas.admin import AdminUserListResponse, AdminUserUpdate
 from shared.schemas.auth import UserPublic
 from shared.schemas.user_public import user_to_public
+from shared.services.trial_service import extend_trial_from
 
 router = APIRouter(prefix="/users", tags=["admin-users"])
 
@@ -45,10 +45,7 @@ def update_user(
     if body.trial_ends_at is not None:
         user.trial_ends_at = body.trial_ends_at
     if body.extend_trial_days is not None:
-        base = user.trial_ends_at or datetime.now(timezone.utc)
-        if base.tzinfo is None:
-            base = base.replace(tzinfo=timezone.utc)
-        user.trial_ends_at = base + timedelta(days=body.extend_trial_days)
+        extend_trial_from(user, body.extend_trial_days)
         user.status = "active"
     db.commit()
     db.refresh(user)

@@ -23,7 +23,10 @@ class CatalogService:
             self.db.execute(
                 select(ProductCatalog)
                 .where(ProductCatalog.user_id == user_id)
-                .order_by(ProductCatalog.sort_order, ProductCatalog.canonical_name)
+                .order_by(
+                    ProductCatalog.last_published_at.desc().nullslast(),
+                    ProductCatalog.created_at.desc(),
+                )
             ).scalars()
         )
 
@@ -70,7 +73,21 @@ class CatalogService:
         row = self.get_for_admin(catalog_id)
         decimal_keys = {"unit_price", "cost_price"}
         list_keys = {"images", "tags"}
+        # ponytail: 显式传 None 可清空可空字段（否则 last_published_at 等清不掉）
+        nullable_keys = {
+            "last_published_at",
+            "cover_image",
+            "detail",
+            "spec",
+            "short_desc",
+            "remark",
+            "max_qty_per_user",
+            "category",
+        }
         for key, val in fields.items():
+            if val is None and key in nullable_keys:
+                setattr(row, key, None)
+                continue
             if val is None:
                 continue
             if key in decimal_keys:

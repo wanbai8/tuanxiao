@@ -5,8 +5,13 @@
       <button class="stale-btn" :loading="regenerating" @tap="handleRegenerate">重新生成</button>
     </view>
 
-    <!-- 筛选 -->
-    <view class="filter card">
+    <view class="head card">
+      <text class="head-title">订单明细</text>
+      <text class="head-desc">
+        {{ from }} 至 {{ to }} · 共 {{ total }} 条 · {{ buyerCount }} 人下单
+        <text v-if="product"> · {{ product }}</text>
+      </text>
+
       <scroll-view scroll-x class="chips-scroll" :show-scrollbar="false">
         <view class="chips">
           <view
@@ -16,17 +21,12 @@
             :class="{ active: selectedChatIds.includes(chip.id) }"
             @tap="toggleChat(chip.id)"
           >
-            <text class="chip-text">{{ chip.label }}</text>
-            <text
-              v-if="selectedChatIds.includes(chip.id)"
-              class="chip-close"
-              @tap.stop="removeChat(chip.id)"
-            >×</text>
+            <text>{{ chip.label }}</text>
           </view>
         </view>
       </scroll-view>
+
       <view class="filter-row">
-        <text class="date-text">{{ from }} 至 {{ to }}</text>
         <picker
           mode="selector"
           :range="productOptions"
@@ -38,23 +38,24 @@
             <text class="pill-arrow">▼</text>
           </view>
         </picker>
-      </view>
-    </view>
-
-    <!-- 汇总条 -->
-    <view v-if="!loading && orders.length" class="summary-strip">
-      <view class="summary-item">
-        <text class="summary-num">{{ total }}</text>
-        <text class="summary-label">条明细</text>
-      </view>
-      <view class="summary-divider" />
-      <view class="summary-item">
-        <text class="summary-num">{{ buyerCount }}</text>
-        <text class="summary-label">人下单</text>
-      </view>
-      <view v-if="product" class="summary-divider" />
-      <view v-if="product" class="summary-product">
-        <text class="summary-product-text">{{ product }}</text>
+        <view class="sort-chips">
+          <view
+            class="sort-chip"
+            :class="{ active: sortBy === 'time' }"
+            @tap="toggleSort('time')"
+          >
+            <text>按时间</text>
+            <text v-if="sortBy === 'time'" class="sort-arrow">{{ sortDir === 'desc' ? '↓' : '↑' }}</text>
+          </view>
+          <view
+            class="sort-chip"
+            :class="{ active: sortBy === 'confidence' }"
+            @tap="toggleSort('confidence')"
+          >
+            <text>按可信度</text>
+            <text v-if="sortBy === 'confidence'" class="sort-arrow">{{ sortDir === 'desc' ? '↓' : '↑' }}</text>
+          </view>
+        </view>
       </view>
     </view>
 
@@ -63,23 +64,14 @@
     </view>
 
     <view v-else-if="!orders.length" class="state-wrap card">
-      <view class="empty-icon" />
-      <text class="empty-text">暂无订单明细</text>
+      <text class="empty-title">暂无订单明细</text>
       <text class="empty-hint">调整筛选条件，或补录漏掉的订单</text>
       <button class="empty-btn btn-primary" @tap="openCreate">补录订单</button>
     </view>
 
-    <!-- 表格式明细 -->
-    <view v-else class="table-card card">
-      <view class="table-head row">
-        <text class="cell time">时间</text>
-        <text class="cell buyer">团员</text>
-        <text class="cell product">商品</text>
-        <text class="cell qty">数量</text>
-      </view>
-
-      <view v-for="group in orderGroups" :key="group.label" class="group">
-        <view class="group-label">
+    <view v-else class="list">
+      <template v-for="group in orderGroups" :key="group.label || 'all'">
+        <view v-if="group.label" class="group-label">
           <text>{{ group.label }}</text>
           <text class="group-count">{{ group.items.length }} 条</text>
         </view>
@@ -87,44 +79,52 @@
         <view
           v-for="item in group.items"
           :key="item.id"
-          class="table-block"
+          class="item card"
+          :class="'trust-' + item.confidence"
         >
-          <view
-            class="table-row row"
-            :class="{ expanded: expandedId === item.id }"
-            @tap="toggleExpand(item.id)"
-          >
-            <text class="cell time">{{ formatTime(item.message_at) }}</text>
-            <text class="cell buyer wrap">{{ item.buyer_nickname }}</text>
-            <view class="cell product wrap">
-              <view class="product-line">
-                <view class="conf-dot" :class="item.confidence" />
-                <text>{{ item.product_name }}</text>
-                <text v-if="item.is_manual" class="manual-badge">补</text>
+          <view class="item-head">
+            <view class="buyer-line">
+              <image
+                v-if="avatarUrl(item)"
+                class="avatar"
+                :src="avatarUrl(item)"
+                mode="aspectFill"
+              />
+              <view v-else class="avatar avatar--ph" />
+              <view class="buyer-meta">
+                <text class="buyer-name">{{ item.buyer_nickname }}</text>
+                <text v-if="showChatName" class="chat-name">{{ item.chat_name }}</text>
               </view>
             </view>
-            <text class="cell qty">{{ formatQuantity(item.quantity, item.unit) }}</text>
+            <text class="time">{{ formatTime(item.message_at) }}</text>
           </view>
 
-          <view v-if="expandedId === item.id" class="detail-panel">
-            <view v-if="showChatName" class="detail-meta">
-              <text class="meta-label">群聊</text>
-              <text class="meta-value">{{ shortName(item.chat_name) }}</text>
-            </view>
-            <view class="detail-meta">
-              <text class="meta-label">置信度</text>
-              <text class="meta-value" :class="item.confidence">{{ confidenceLabel(item.confidence) }}</text>
-            </view>
-            <view v-if="item.raw_text" class="quote-box">
-              <text class="quote">{{ item.raw_text }}</text>
-            </view>
-            <view class="detail-actions">
-              <text class="action-btn edit" @tap.stop="openEdit(item)">编辑</text>
-              <text class="action-btn delete" @tap.stop="confirmDelete(item)">删除</text>
-            </view>
+          <view class="quote-box">
+            <text class="quote">{{ item.raw_text || '（无原文）' }}</text>
+          </view>
+
+          <view class="info-row">
+            <text class="info-product">{{ item.product_name }}</text>
+            <text class="info-qty">{{ formatQuantity(item.quantity, item.unit) }}</text>
+            <text class="info-conf" :class="item.confidence">
+              {{ confidenceLabel(item.confidence) }} {{ confidencePercent(item) }}%
+            </text>
+          </view>
+
+          <view class="actions">
+            <button
+              v-if="needsReview(item)"
+              class="btn-approve"
+              :loading="approvingId === item.id"
+              @tap="confirmApprove(item)"
+            >
+              确认无误
+            </button>
+            <button class="btn-secondary" @tap="openEdit(item)">编辑</button>
+            <button class="btn-danger" @tap="confirmDelete(item)">删除</button>
           </view>
         </view>
-      </view>
+      </template>
     </view>
 
     <view class="footer safe-bottom">
@@ -139,14 +139,17 @@ import { computed, ref } from 'vue'
 import { onPullDownRefresh, onLoad, onShow } from '@dcloudio/uni-app'
 import { fetchSubscriptions } from '@/api/subscription'
 import {
+  approveOrderLine,
   deleteOrderLine,
   fetchOrderLines,
   regenerateStats,
 } from '@/api/stats'
 import { useStatsFilterStore } from '@/stores/stats-filter'
 import type { OrderLine } from '@/types/business'
+import { resolveAvatarUrl } from '@/utils/avatar'
 import { pad2 } from '@/utils/date'
 import { formatQuantity } from '@/utils/format-quantity'
+import { chatDisplayName } from '@/utils/chat-display'
 
 const statsFilter = useStatsFilterStore()
 
@@ -161,7 +164,10 @@ const to = ref(statsFilter.to)
 const product = ref(statsFilter.product)
 const productOptions = ref<string[]>(['全部商品'])
 const chatChips = ref<{ id: string; label: string }[]>([])
-const expandedId = ref('')
+const approvingId = ref('')
+type SortKey = 'time' | 'confidence'
+const sortBy = ref<SortKey>('time')
+const sortDir = ref<'asc' | 'desc'>('desc')
 
 const productIndex = computed(() => {
   const idx = productOptions.value.indexOf(product.value || '全部商品')
@@ -174,15 +180,56 @@ const buyerCount = computed(() => new Set(orders.value.map((o) => o.buyer_nickna
 
 const showChatName = computed(() => selectedChatIds.value.length !== 1)
 
+function confidenceScore(item: OrderLine) {
+  if (typeof item.confidence_score === 'number') return item.confidence_score
+  const fallback: Record<OrderLine['confidence'], number> = {
+    high: 0.92,
+    medium: 0.65,
+    low: 0.35,
+    review: 0.42,
+  }
+  return fallback[item.confidence] ?? 0.5
+}
+
+const sortedOrders = computed(() => {
+  const list = [...orders.value]
+  const sign = sortDir.value === 'asc' ? 1 : -1
+  list.sort((a, b) => {
+    if (sortBy.value === 'time') {
+      return sign * (new Date(a.message_at).getTime() - new Date(b.message_at).getTime())
+    }
+    return sign * (confidenceScore(a) - confidenceScore(b))
+  })
+  return list
+})
+
 const orderGroups = computed(() => {
+  if (sortBy.value === 'confidence') {
+    return [{ label: '', items: sortedOrders.value }]
+  }
   const map = new Map<string, OrderLine[]>()
-  for (const item of orders.value) {
+  for (const item of sortedOrders.value) {
     const label = dateGroupLabel(item.message_at)
     if (!map.has(label)) map.set(label, [])
     map.get(label)!.push(item)
   }
-  return [...map.entries()].map(([label, items]) => ({ label, items }))
+  const entries = [...map.entries()]
+  entries.sort((a, b) => {
+    const ta = new Date(a[1][0]?.message_at || 0).getTime()
+    const tb = new Date(b[1][0]?.message_at || 0).getTime()
+    return sortDir.value === 'desc' ? tb - ta : ta - tb
+  })
+  return entries.map(([label, items]) => ({ label, items }))
 })
+
+function toggleSort(key: SortKey) {
+  if (sortBy.value === key) {
+    sortDir.value = sortDir.value === 'desc' ? 'asc' : 'desc'
+    return
+  }
+  sortBy.value = key
+  sortDir.value = key === 'confidence' ? 'asc' : 'desc'
+}
 
 onLoad((query) => {
   if (query?.product) {
@@ -212,7 +259,7 @@ async function initChips() {
   const subs = await fetchSubscriptions()
   chatChips.value = subs.map((s) => ({
     id: s.chat_id,
-    label: shortName(s.name),
+    label: chatDisplayName(s),
   }))
   if (!selectedChatIds.value.length) {
     selectedChatIds.value = subs.map((s) => s.chat_id)
@@ -221,7 +268,6 @@ async function initChips() {
 
 async function loadOrders(options?: { silent?: boolean }) {
   if (!options?.silent) loading.value = true
-  expandedId.value = ''
   try {
     const res = await fetchOrderLines({
       chat_ids: selectedChatIds.value,
@@ -239,9 +285,8 @@ async function loadOrders(options?: { silent?: boolean }) {
   }
 }
 
-function shortName(name: string) {
-  const plain = name.replace(/[^\u4e00-\u9fa5a-zA-Z0-9]/g, '')
-  return plain.length > 8 ? `${plain.slice(0, 8)}…` : plain || name.slice(0, 8)
+function avatarUrl(item: OrderLine) {
+  return resolveAvatarUrl(item.buyer_avatar_url)
 }
 
 function formatTime(iso: string) {
@@ -267,27 +312,25 @@ function confidenceLabel(c: OrderLine['confidence']) {
     high: '高',
     medium: '中',
     low: '低',
-    review: '待复核',
+    review: '待确认',
   }
-  return map[c]
+  return map[c] || '中'
 }
 
-function toggleExpand(id: string) {
-  expandedId.value = expandedId.value === id ? '' : id
+function confidencePercent(item: OrderLine) {
+  return Math.round(confidenceScore(item) * 100)
 }
 
 function toggleChat(id: string) {
   if (selectedChatIds.value.includes(id)) {
+    if (selectedChatIds.value.length <= 1) {
+      uni.showToast({ title: '至少保留一个群', icon: 'none' })
+      return
+    }
     selectedChatIds.value = selectedChatIds.value.filter((c) => c !== id)
   } else {
     selectedChatIds.value.push(id)
   }
-  statsFilter.setChatIds([...selectedChatIds.value])
-  loadOrders()
-}
-
-function removeChat(id: string) {
-  selectedChatIds.value = selectedChatIds.value.filter((c) => c !== id)
   statsFilter.setChatIds([...selectedChatIds.value])
   loadOrders()
 }
@@ -300,11 +343,35 @@ function onProductChange(e: { detail: { value: string | number } }) {
   loadOrders()
 }
 
+function needsReview(item: OrderLine) {
+  return item.confidence === 'review' || item.review_status === 'pending'
+}
+
+function confirmApprove(item: OrderLine) {
+  uni.showModal({
+    title: '确认订单',
+    content: `确认「${item.buyer_nickname}」的 ${item.product_name} ${formatQuantity(item.quantity, item.unit)} 识别无误？`,
+    success: async (res) => {
+      if (!res.confirm || approvingId.value) return
+      approvingId.value = item.id
+      try {
+        await approveOrderLine(item.id)
+        statsStale.value = true
+        statsFilter.setStatsStale(true)
+        uni.showToast({ title: '已确认', icon: 'success' })
+        await loadOrders()
+      } finally {
+        approvingId.value = ''
+      }
+    },
+  })
+}
+
 function confirmDelete(item: OrderLine) {
   uni.showModal({
-    title: '删除明细',
+    title: '删除订单',
     content: `确定删除「${item.buyer_nickname}」的 ${item.product_name} ${formatQuantity(item.quantity, item.unit)}？`,
-    confirmColor: '#D81E1E',
+    confirmColor: '#d81e1e',
     success: async (res) => {
       if (!res.confirm) return
       await deleteOrderLine(item.id)
@@ -343,8 +410,6 @@ function openCreate() {
 </script>
 
 <style lang="scss" scoped>
-@import '@/styles/tokens.scss';
-
 .page {
   min-height: 100vh;
   background: $color-bg;
@@ -388,12 +453,27 @@ function openCreate() {
   }
 }
 
-.filter {
-  padding: 24rpx 24rpx 20rpx;
-  margin-bottom: 16rpx;
+.head {
+  padding: 28rpx;
+  margin-bottom: 20rpx;
+}
+
+.head-title {
+  display: block;
+  font-size: 32rpx;
+  font-weight: 600;
+  color: $color-text;
+}
+
+.head-desc {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  color: $color-text-secondary;
 }
 
 .chips-scroll {
+  margin-top: 20rpx;
   width: 100%;
   white-space: nowrap;
 }
@@ -405,14 +485,11 @@ function openCreate() {
 
 .chip {
   display: inline-flex;
-  align-items: center;
-  gap: 6rpx;
-  padding: 10rpx 18rpx;
+  padding: 10rpx 20rpx;
   border-radius: 999rpx;
   border: 1rpx solid $color-border;
   font-size: 24rpx;
   color: $color-text;
-  background: #fff;
 
   &.active {
     background: $color-primary;
@@ -421,29 +498,13 @@ function openCreate() {
   }
 }
 
-.chip-text {
-  max-width: 160rpx;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.chip-close {
-  font-size: 26rpx;
-  line-height: 1;
-}
-
 .filter-row {
   margin-top: 20rpx;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16rpx;
-}
-
-.date-text {
-  font-size: 24rpx;
-  color: $color-text-secondary;
-  flex: 1;
+  flex-wrap: wrap;
 }
 
 .product-pill {
@@ -452,10 +513,10 @@ function openCreate() {
   gap: 8rpx;
   font-size: 24rpx;
   color: $color-primary;
-  padding: 8rpx 18rpx;
+  padding: 10rpx 20rpx;
   background: $color-primary-light;
   border-radius: 999rpx;
-  max-width: 240rpx;
+  max-width: 280rpx;
 
   text {
     overflow: hidden;
@@ -470,53 +531,31 @@ function openCreate() {
   flex-shrink: 0;
 }
 
-.summary-strip {
+.sort-chips {
   display: flex;
+  gap: 12rpx;
+  flex-shrink: 0;
+}
+
+.sort-chip {
+  display: inline-flex;
   align-items: center;
-  gap: 24rpx;
-  padding: 20rpx 28rpx;
-  margin-bottom: 16rpx;
-  background: linear-gradient(135deg, $color-primary-light 0%, #fff 100%);
-  border-radius: $radius-card;
-  border: 1rpx solid rgba($color-primary, 0.15);
-}
-
-.summary-item {
-  display: flex;
-  align-items: baseline;
-  gap: 8rpx;
-}
-
-.summary-num {
-  font-size: 36rpx;
-  font-weight: 700;
-  color: $color-primary;
-  font-variant-numeric: tabular-nums;
-}
-
-.summary-label {
+  gap: 6rpx;
+  padding: 10rpx 20rpx;
+  border-radius: 999rpx;
   font-size: 24rpx;
   color: $color-text-secondary;
+  border: 1rpx solid $color-border;
+
+  &.active {
+    color: $color-primary;
+    border-color: $color-primary;
+    background: $color-primary-light;
+  }
 }
 
-.summary-divider {
-  width: 1rpx;
-  height: 32rpx;
-  background: rgba($color-primary, 0.2);
-}
-
-.summary-product {
-  flex: 1;
-  min-width: 0;
-}
-
-.summary-product-text {
-  font-size: 26rpx;
-  font-weight: 600;
-  color: $color-text;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.sort-arrow {
+  font-size: 22rpx;
 }
 
 .state-wrap {
@@ -524,38 +563,11 @@ function openCreate() {
   text-align: center;
 }
 
-.empty-icon {
-  width: 96rpx;
-  height: 64rpx;
-  border: 2rpx solid $color-border;
-  border-radius: 8rpx;
-  margin: 0 auto 24rpx;
-  position: relative;
-
-  &::before,
-  &::after {
-    content: '';
-    position: absolute;
-    left: 16rpx;
-    right: 16rpx;
-    height: 1rpx;
-    background: $color-border;
-  }
-
-  &::before {
-    top: 24rpx;
-  }
-
-  &::after {
-    top: 40rpx;
-  }
-}
-
-.empty-text {
+.empty-title {
   display: block;
   font-size: 30rpx;
+  font-weight: 600;
   color: $color-text;
-  font-weight: 500;
 }
 
 .empty-hint {
@@ -573,214 +585,205 @@ function openCreate() {
   font-size: 28rpx;
 }
 
-.table-card {
-  overflow: hidden;
-  padding: 0;
-}
-
-.row {
+.list {
   display: flex;
-  align-items: flex-start;
-}
-
-.table-head {
-  background: $color-page;
-  font-weight: 600;
-  font-size: 24rpx;
-  color: $color-text;
-  border-bottom: 1rpx solid $color-border;
-}
-
-.table-head .cell {
-  padding: 16rpx 10rpx;
-}
-
-.table-row {
-  font-size: 24rpx;
-  color: $color-text;
-  border-bottom: 1rpx solid $color-border;
-
-  &.expanded {
-    background: rgba($color-primary, 0.04);
-  }
-
-  &:active {
-    background: $color-primary-light;
-  }
-}
-
-.table-row .cell {
-  padding: 18rpx 10rpx;
-}
-
-.cell {
-  box-sizing: border-box;
-  min-width: 0;
-
-  &.wrap {
-    white-space: normal;
-    word-break: break-all;
-    line-height: 1.45;
-  }
-
-  &.time {
-    flex: 1.1;
-    font-variant-numeric: tabular-nums;
-    color: $color-text-secondary;
-    font-size: 22rpx;
-    white-space: nowrap;
-  }
-
-  &.buyer {
-    flex: 0.9;
-    font-weight: 600;
-  }
-
-  &.product {
-    flex: 1.4;
-  }
-
-  &.qty {
-    flex: 0.75;
-    text-align: right;
-    white-space: nowrap;
-    color: $color-primary;
-    font-weight: 600;
-    padding-right: 16rpx;
-  }
+  flex-direction: column;
+  gap: 20rpx;
 }
 
 .group-label {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12rpx 20rpx;
-  background: $color-bg;
+  padding: 8rpx 4rpx 0;
   font-size: 22rpx;
   color: $color-text-secondary;
-  border-bottom: 1rpx solid $color-border;
 }
 
 .group-count {
   font-variant-numeric: tabular-nums;
 }
 
-.product-line {
+.item {
+  padding: 24rpx 24rpx 20rpx;
+  border-left: 8rpx solid $color-border;
+
+  &.trust-high {
+    border-left-color: $trust-safe;
+  }
+
+  &.trust-medium {
+    border-left-color: $trust-caution;
+  }
+
+  &.trust-low {
+    border-left-color: $trust-warning;
+  }
+
+  &.trust-review {
+    border-left-color: $trust-danger;
+  }
+}
+
+.item-head {
   display: flex;
-  align-items: flex-start;
-  gap: 8rpx;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
 }
 
-.conf-dot {
-  flex-shrink: 0;
-  width: 12rpx;
-  height: 12rpx;
-  border-radius: 50%;
-  margin-top: 10rpx;
-
-  &.high {
-    background: $color-primary;
-  }
-
-  &.medium {
-    background: #c47a20;
-  }
-
-  &.low {
-    background: #b8860b;
-  }
-
-  &.review {
-    background: $color-danger;
-  }
-}
-
-.manual-badge {
-  flex-shrink: 0;
-  font-size: 18rpx;
-  color: $color-primary;
-  background: $color-primary-light;
-  padding: 2rpx 8rpx;
-  border-radius: 4rpx;
-  margin-left: 4rpx;
-}
-
-.detail-panel {
-  padding: 16rpx 20rpx 20rpx;
-  background: $color-page;
-  border-bottom: 1rpx solid $color-border;
-}
-
-.detail-meta {
+.buyer-line {
   display: flex;
   align-items: center;
   gap: 16rpx;
-  margin-bottom: 10rpx;
-  font-size: 24rpx;
-}
-
-.meta-label {
-  color: $color-text-secondary;
-  width: 96rpx;
-  flex-shrink: 0;
-}
-
-.meta-value {
-  color: $color-text;
   flex: 1;
+  min-width: 0;
+}
 
-  &.high {
-    color: $color-primary;
-  }
+.avatar {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: $color-page;
 
-  &.medium {
-    color: #c47a20;
+  &--ph {
+    border: 1rpx solid $color-border;
   }
+}
 
-  &.low {
-    color: #b8860b;
-  }
+.buyer-meta {
+  min-width: 0;
+}
 
-  &.review {
-    color: $color-danger;
-  }
+.buyer-name {
+  display: block;
+  font-size: 30rpx;
+  font-weight: 600;
+  color: $color-text;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-name {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 22rpx;
+  color: $color-text-secondary;
+}
+
+.time {
+  flex-shrink: 0;
+  font-size: 22rpx;
+  color: $color-text-secondary;
+  text-align: right;
 }
 
 .quote-box {
-  margin-top: 8rpx;
-  padding: 16rpx 18rpx;
-  background: #fff;
+  margin-top: 20rpx;
+  padding: 20rpx;
+  background: $color-page;
   border-radius: 12rpx;
-  border-left: 4rpx solid rgba($color-primary, 0.35);
 }
 
 .quote {
-  font-size: 24rpx;
-  color: $color-text-secondary;
-  line-height: 1.65;
+  font-size: 28rpx;
+  color: $color-text;
+  line-height: 1.55;
   word-break: break-all;
 }
 
-.detail-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 32rpx;
+.info-row {
   margin-top: 16rpx;
-  padding-top: 16rpx;
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 16rpx 0;
   border-top: 1rpx solid $color-border;
+  border-bottom: 1rpx solid $color-border;
 }
 
-.action-btn {
+.info-product {
+  flex: 1;
+  min-width: 0;
   font-size: 26rpx;
-  padding: 8rpx 0;
+  font-weight: 600;
+  color: $color-text;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
-  &.edit {
-    color: $color-primary;
+.info-qty {
+  flex-shrink: 0;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: $color-danger;
+}
+
+.info-conf {
+  flex-shrink: 0;
+  min-width: 120rpx;
+  text-align: right;
+  font-size: 24rpx;
+  color: $color-text-secondary;
+
+  &.high {
+    color: #389e0d;
   }
 
-  &.delete {
-    color: $color-danger;
+  &.medium {
+    color: #d48806;
   }
+
+  &.low {
+    color: #d46b08;
+  }
+
+  &.review {
+    color: $trust-danger;
+    font-weight: 600;
+  }
+}
+
+.actions {
+  margin-top: 20rpx;
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.btn-approve,
+.btn-secondary,
+.btn-danger {
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  height: 72rpx;
+  line-height: 72rpx;
+  font-size: 26rpx;
+  border-radius: 12rpx;
+  border: none;
+
+  &::after {
+    border: none;
+  }
+}
+
+.btn-approve {
+  color: #fff;
+  background: $color-primary;
+}
+
+.btn-secondary {
+  color: $color-primary;
+  background: $color-primary-light;
+}
+
+.btn-danger {
+  color: $color-danger;
+  background: #fff5f5;
 }
 
 .footer {

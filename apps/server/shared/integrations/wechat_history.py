@@ -18,6 +18,7 @@ _VOICE_PLACEHOLDERS = frozenset({"[语音]", "[voice]", "[Voice]"})
 class ParsedChatMessage:
     external_msg_id: str
     sender_nickname: str
+    sender_wxid: str
     content: str
     sent_at: datetime
     msg_type: str
@@ -67,9 +68,11 @@ def parse_timeline_message(raw: dict[str, Any]) -> ParsedChatMessage | None:
     msg_type = _kind_to_msg_type(kind)
     content = _message_content(raw, kind)
     external = _external_id(raw, sent_at, sender, content)
+    sender_wxid = (raw.get("sender_wxid") or "").strip()
     return ParsedChatMessage(
         external_msg_id=external,
         sender_nickname=sender or "我",
+        sender_wxid=sender_wxid,
         content=content,
         sent_at=sent_at,
         msg_type=msg_type,

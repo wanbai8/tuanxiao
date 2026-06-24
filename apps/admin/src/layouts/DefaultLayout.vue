@@ -26,6 +26,7 @@ const menus = [
   { path: '/chats', title: '群列表', icon: ChatDotRound },
   { path: '/chats/subscriptions', title: '订阅总览', icon: ChatDotRound },
   { path: '/analyze/review', title: '解析复核', icon: DocumentChecked },
+  { path: '/stats/orders', title: '订单明细', icon: DocumentChecked },
   { path: '/catalog/products', title: '产品库', icon: DocumentChecked },
   { path: '/analyze/replay', title: '重跑解析', icon: DocumentChecked },
   { path: '/broadcasts', title: '群发审计', icon: Promotion },

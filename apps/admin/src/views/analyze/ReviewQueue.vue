@@ -2,6 +2,7 @@
 import { onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
+import BuyerAvatar from '@/components/BuyerAvatar.vue'
 import { analyzeApi, catalogApi } from '@/api'
 import type { CatalogProduct, ReviewQueueItem } from '@/types/settings'
 
@@ -44,19 +45,29 @@ function catalogOptions(row: ReviewQueueItem): CatalogProduct[] {
 onMounted(load)
 watch(activeTab, load)
 
+const rerunning = ref<string | null>(null)
+const approving = ref<string | null>(null)
+
 async function approve(row: ReviewQueueItem) {
   const catalogId =
     selectedCatalog.value[row.order_line_id] || row.suggested_catalog_id || row.catalog_id || undefined
-  await analyzeApi.approve({
-    order_line_id: row.order_line_id,
-    corrected_product: row.product_name,
-    corrected_quantity: row.quantity,
-    corrected_unit: row.unit,
-    catalog_id: catalogId,
-    alias: row.product_name,
-  })
-  ElMessage.success(catalogId ? '已通过并记住别名' : '已通过（未匹配到 SKU）')
-  await load()
+  approving.value = row.order_line_id
+  try {
+    await analyzeApi.approve({
+      order_line_id: row.order_line_id,
+      corrected_product: row.product_name,
+      corrected_quantity: row.quantity,
+      corrected_unit: row.unit,
+      catalog_id: catalogId,
+      alias: row.product_name,
+    })
+    ElMessage.success(catalogId ? '已通过并记住别名' : '已通过（未匹配到 SKU）')
+    await load()
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '通过失败')
+  } finally {
+    approving.value = null
+  }
 }
 
 function isAutoMatched(row: ReviewQueueItem): boolean {
@@ -64,13 +75,16 @@ function isAutoMatched(row: ReviewQueueItem): boolean {
   return row.auto_matched && !!pick && pick === row.suggested_catalog_id
 }
 
-const rerunning = ref<string | null>(null)
-
 async function reject(row: ReviewQueueItem) {
-  await ElMessageBox.confirm('确认驳回该解析结果？', '驳回')
-  await analyzeApi.reject({ order_line_id: row.order_line_id })
-  ElMessage.success('已驳回')
-  await load()
+  try {
+    await ElMessageBox.confirm('确认驳回该解析结果？', '驳回')
+    await analyzeApi.reject({ order_line_id: row.order_line_id })
+    ElMessage.success('已驳回')
+    await load()
+  } catch (e) {
+    if (e === 'cancel' || (e as { message?: string })?.message === 'cancel') return
+    ElMessage.error(e instanceof Error ? e.message : '驳回失败')
+  }
 }
 
 async function requeueLlm(row: ReviewQueueItem) {
@@ -106,14 +120,27 @@ async function requeueLlm(row: ReviewQueueItem) {
       title="复核队列为空"
       class="mb"
     />
-    <el-table v-loading="loading" :data="items" stripe>
+    <el-table
+      v-loading="loading"
+      :data="items"
+      stripe
+      :default-sort="{ prop: 'created_at', order: 'descending' }"
+    >
       <el-table-column label="群名" prop="chat_name" width="140" />
+      <el-table-column label="团员" min-width="140">
+        <template #default="{ row }">
+          <BuyerAvatar
+            :path="row.buyer_avatar_url"
+            :nickname="row.buyer_nickname"
+          />
+        </template>
+      </el-table-column>
       <el-table-column label="来源" prop="parse_source" width="70" />
       <el-table-column label="原文" prop="message_text" min-width="160" show-overflow-tooltip />
       <el-table-column label="机器解析" min-width="140">
         <template #default="{ row }">
           <el-input v-model="row.product_name" size="small" class="mb-xs" />
-          <el-input-number v-model="row.quantity" size="small" :min="1" />
+          <el-input-number v-model="row.quantity" size="small" :min="0.01" :step="0.5" :precision="2" />
           <el-input v-model="row.unit" size="small" class="mt-xs" style="width: 72px" />
         </template>
       </el-table-column>
@@ -141,11 +168,26 @@ async function requeueLlm(row: ReviewQueueItem) {
           <span v-else class="muted">无订阅团长</span>
         </template>
       </el-table-column>
+      <el-table-column label="可信度" width="100" prop="confidence" sortable>
+        <template #default="{ row }">
+          <el-tag
+            size="small"
+            :type="row.confidence >= 0.85 ? 'success' : row.confidence >= 0.55 ? 'warning' : 'danger'"
+          >
+            {{ Math.round(row.confidence * 100) }}%
+          </el-tag>
+        </template>
+      </el-table-column>
       <el-table-column label="备注" prop="match_note" width="110" show-overflow-tooltip />
-      <el-table-column label="时间" prop="created_at" width="170" />
+      <el-table-column label="时间" prop="created_at" width="170" sortable />
       <el-table-column label="操作" width="220" fixed="right">
         <template #default="{ row }">
-          <el-button type="primary" link @click="approve(row)">通过</el-button>
+          <el-button
+            type="primary"
+            link
+            :loading="approving === row.order_line_id"
+            @click="approve(row)"
+          >通过</el-button>
           <el-button
             type="warning"
             link

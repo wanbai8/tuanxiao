@@ -6,7 +6,7 @@ export const usersApi = {
     const q = status ? `?status=${status}` : ''
     return api<{ items: UserPublic[]; total: number }>(`/api/v1/admin/users${q}`)
   },
-  update: (id: string, body: { status?: string; role?: string }) =>
+  update: (id: string, body: { status?: string; role?: string; extend_trial_days?: number }) =>
     api<UserPublic>(`/api/v1/admin/users/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(body),
@@ -81,6 +81,20 @@ export const catalogApi = {
 export const broadcastsApi = {
   list: () =>
     api<{ items: import('@/types/settings').BroadcastAuditItem[]; total: number }>('/api/v1/admin/broadcasts'),
+}
+
+export const statsApi = {
+  orders: (params: { from: string; to: string; chat_id?: string; product?: string; limit?: number }) => {
+    const q = new URLSearchParams({ from: params.from, to: params.to })
+    if (params.chat_id) q.set('chat_id', params.chat_id)
+    if (params.product) q.set('product', params.product)
+    if (params.limit) q.set('limit', String(params.limit))
+    return api<{
+      items: import('@/types/settings').AdminOrderLine[]
+      total: number
+      products: string[]
+    }>(`/api/v1/admin/stats/orders?${q}`)
+  },
 }
 
 export const systemApi = {

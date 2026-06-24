@@ -1,17 +1,20 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, time, timezone
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from analyzer.trust import REVIEW_PENDING
 from shared.models.chat import Chat
 from shared.models.order_line import OrderLine
 from shared.models.subscription import ChatSubscription
 from shared.services.chat_service import ChatService
+from shared.services.stats_service import StatsService
+
+_CN_TZ = ZoneInfo("Asia/Shanghai")
 
 
 class SubscriptionService:
@@ -95,42 +98,72 @@ class SubscriptionService:
         sub.enabled = False
         self.db.commit()
 
+    def update_short_name(self, user_id: uuid.UUID, chat_id: uuid.UUID, short_name: str) -> ChatSubscription:
+        sub = self.db.execute(
+            select(ChatSubscription).where(
+                ChatSubscription.user_id == user_id,
+                ChatSubscription.chat_id == chat_id,
+                ChatSubscription.enabled.is_(True),
+            )
+        ).scalar_one_or_none()
+        if sub is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="订阅不存在")
+        sub.short_name = (short_name or "").strip()[:64]
+        self.db.commit()
+        self.db.refresh(sub)
+        return sub
+
+    def short_name_map(self, user_id: uuid.UUID, chat_ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
+        if not chat_ids:
+            return {}
+        rows = self.db.execute(
+            select(ChatSubscription.chat_id, ChatSubscription.short_name).where(
+                ChatSubscription.user_id == user_id,
+                ChatSubscription.chat_id.in_(chat_ids),
+                ChatSubscription.enabled.is_(True),
+            )
+        ).all()
+        return {cid: (sn or "").strip() for cid, sn in rows}
+
     def home_summary(self, user_id: uuid.UUID) -> dict:
         subs = self.list_for_user(user_id)
         chat_ids = [c.id for _, c in subs]
         today_orders = 0
+        today_income = 0.0
         pending_review = 0
+        rows: list = []
         if chat_ids:
-            today = datetime.now(timezone.utc).date()
-            start = datetime.combine(today, datetime.min.time(), tzinfo=timezone.utc)
-            end = datetime.combine(today, datetime.max.time(), tzinfo=timezone.utc)
+            today = datetime.now(_CN_TZ).date()
+            start, end = (
+                datetime.combine(today, time.min, tzinfo=_CN_TZ),
+                datetime.combine(today, time.max, tzinfo=_CN_TZ),
+            )
+            stats = StatsService(self.db)
+            base_where = [
+                OrderLine.chat_id.in_(chat_ids),
+                OrderLine.deleted_at.is_(None),
+                OrderLine.message_at >= start,
+                OrderLine.message_at <= end,
+            ]
             today_orders = (
                 self.db.execute(
-                    select(func.count())
-                    .select_from(OrderLine)
-                    .where(
-                        OrderLine.chat_id.in_(chat_ids),
-                        OrderLine.deleted_at.is_(None),
-                        OrderLine.message_at >= start,
-                        OrderLine.message_at <= end,
-                    )
+                    select(func.count()).select_from(OrderLine).where(*base_where)
                 ).scalar_one()
                 or 0
             )
-            pending_review = (
+            today_income = float(
                 self.db.execute(
-                    select(func.count())
+                    select(func.coalesce(func.sum(OrderLine.amount_est), 0))
                     .select_from(OrderLine)
-                    .where(
-                        OrderLine.chat_id.in_(chat_ids),
-                        OrderLine.deleted_at.is_(None),
-                        OrderLine.review_status == REVIEW_PENDING,
-                    )
+                    .where(*base_where)
                 ).scalar_one()
                 or 0
             )
+            pending_review = stats.pending_review_count(user_id, chat_ids, today, today)
+            rows, _ = stats.summary_rows(user_id, chat_ids, today, today)
         return {
             "today_orders": int(today_orders),
-            "subscription_count": len(subs),
+            "today_income": round(today_income, 2),
             "pending_review": int(pending_review),
+            "product_rows": rows,
         }

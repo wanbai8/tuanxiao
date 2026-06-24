@@ -47,7 +47,7 @@ class OrderLine(Base):
     product_name: Mapped[str] = mapped_column(String(256), nullable=False)
     spec: Mapped[str] = mapped_column(String(128), nullable=False, default="")
     unit_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=0)
-    quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    quantity: Mapped[Decimal] = mapped_column(Numeric(12, 3), nullable=False, default=1)
     unit: Mapped[str] = mapped_column(String(32), nullable=False, default="份")
     amount_est: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=0)
     raw_text: Mapped[str] = mapped_column(Text, nullable=False, default="")

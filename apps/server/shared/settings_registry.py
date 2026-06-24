@@ -151,6 +151,59 @@ SETTING_GROUPS: tuple[SettingGroupDef, ...] = (
             ),
         ),
     ),
+    SettingGroupDef(
+        group="qiniu",
+        label="七牛云存储",
+        description="产品图、头像等直传七牛；与 baozi-supply-system 可共用 bucket",
+        fields=(
+            SettingFieldDef(
+                key="enabled",
+                label="启用七牛",
+                default="false",
+                field_type="boolean",
+            ),
+            SettingFieldDef(
+                key="access_key",
+                label="AccessKey",
+                is_secret=True,
+            ),
+            SettingFieldDef(
+                key="secret_key",
+                label="SecretKey",
+                is_secret=True,
+            ),
+            SettingFieldDef(key="bucket", label="存储空间名"),
+            SettingFieldDef(
+                key="region",
+                label="机房",
+                description="z0 华东 / z1 华北 / z2 华南",
+                default="z2",
+            ),
+            SettingFieldDef(
+                key="upload_url",
+                label="上传域名",
+                description="可空，按 region 自动推导",
+                field_type="url",
+            ),
+            SettingFieldDef(
+                key="public_url_base",
+                label="CDN 访问根",
+                description="无结尾 /，如 https://f.sx.o8o.work",
+                default="https://f.sx.o8o.work",
+                field_type="url",
+            ),
+            SettingFieldDef(
+                key="key_prefix",
+                label="对象键前缀",
+                default="tuanxiao",
+            ),
+            SettingFieldDef(
+                key="token_expire_seconds",
+                label="上传凭证有效期（秒）",
+                default="600",
+            ),
+        ),
+    ),
 )
 
 

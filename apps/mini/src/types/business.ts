@@ -2,6 +2,8 @@ export interface Subscription {
   id: string
   chat_id: string
   name: string
+  short_name?: string
+  display_name?: string
   status: 'active' | 'collecting'
   last_message_at: string
   last_message_preview: string
@@ -39,8 +41,9 @@ export interface StatsSummary {
 
 export interface HomeSummary {
   today_orders: number
-  subscription_count: number
+  today_income: number
   pending_review: number
+  product_rows: StatsSummaryRow[]
 }
 
 export interface BroadcastRecord {
@@ -55,6 +58,8 @@ export interface BroadcastRecord {
 export interface AvailableChat {
   chat_id: string
   name: string
+  short_name?: string
+  display_name?: string
   last_message_preview: string
   subscribed: boolean
 }
@@ -111,11 +116,17 @@ export interface OrderLine {
   chat_id: string
   chat_name: string
   buyer_nickname: string
+  buyer_avatar_url?: string
   product_name: string
   quantity: number
   unit: string
   raw_text: string
   confidence: OrderConfidence
+  /** 0~1，API 统一推算 */
+  confidence_score?: number
+  parse_source?: string
+  review_status?: string
+  match_note?: string | null
   message_at: string
   is_manual: boolean
 }

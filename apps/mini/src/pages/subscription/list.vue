@@ -17,7 +17,10 @@
       <view v-for="item in subscriptions" :key="item.id" class="sub-card card">
         <view class="sub-main" @tap="noop">
           <view class="sub-top">
-            <text class="sub-name">{{ item.name }}</text>
+            <view class="sub-name-wrap">
+              <text class="sub-name">{{ chatDisplayName(item) }}</text>
+              <text v-if="item.short_name" class="sub-full-name">{{ item.name }}</text>
+            </view>
             <view class="status-tag" :class="item.status">
               <view class="status-dot" />
               <text>{{ statusLabel(item.status) }}</text>
@@ -26,8 +29,13 @@
           <text class="sub-meta">最近消息 {{ formatDateTime(item.last_message_at) }}</text>
           <text class="sub-preview">{{ item.last_message_preview }}</text>
         </view>
-        <view class="sub-cancel" @tap="confirmCancel(item)">
-          <text>取消订阅</text>
+        <view class="sub-actions">
+          <view class="sub-edit" @tap="openShortNameEdit(item)">
+            <text>编辑简称</text>
+          </view>
+          <view class="sub-cancel" @tap="confirmCancel(item)">
+            <text>取消订阅</text>
+          </view>
         </view>
       </view>
     </view>
@@ -57,6 +65,26 @@
     </view>
 
     <view class="safe-bottom" />
+
+    <view v-if="editing" class="modal-mask" @tap="closeShortNameEdit">
+      <view class="modal card" @tap.stop>
+        <text class="modal-title">设置群简称</text>
+        <text class="modal-hint">全称：{{ editing.name }}</text>
+        <input
+          v-model="editShortName"
+          class="modal-input"
+          maxlength="64"
+          placeholder="如：云门苑（用于搜索与筛选展示）"
+          :focus="editing !== null"
+        />
+        <view class="modal-actions">
+          <button class="modal-btn" @tap="closeShortNameEdit">取消</button>
+          <button class="modal-btn primary" :loading="savingShortName" @tap="saveShortName">
+            保存
+          </button>
+        </view>
+      </view>
+    </view>
   </view>
 </template>
 
@@ -64,14 +92,18 @@
 import { ref } from 'vue'
 import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { fetchRecentBroadcasts } from '@/api/broadcast'
-import { cancelSubscription, fetchSubscriptions } from '@/api/subscription'
+import { cancelSubscription, fetchSubscriptions, updateChatShortName } from '@/api/subscription'
 import { toastApiError } from '@/utils/api-helpers'
+import { chatDisplayName } from '@/utils/chat-display'
 import type { BroadcastRecord, Subscription } from '@/types/business'
 import { formatDateTime } from '@/utils/date'
 
 const loading = ref(true)
 const subscriptions = ref<Subscription[]>([])
 const broadcasts = ref<BroadcastRecord[]>([])
+const editing = ref<Subscription | null>(null)
+const editShortName = ref('')
+const savingShortName = ref(false)
 
 onShow(() => loadData())
 
@@ -122,7 +154,7 @@ function formatShortBroadcast(iso: string) {
 function confirmCancel(item: Subscription) {
   uni.showModal({
     title: '取消订阅',
-    content: `确定取消订阅「${item.name}」？`,
+    content: `确定取消订阅「${chatDisplayName(item)}」？`,
     confirmColor: '#D81E1E',
     success: async (res) => {
       if (!res.confirm) return
@@ -146,10 +178,35 @@ function goHistory() {
 }
 
 function noop() {}
+
+function openShortNameEdit(item: Subscription) {
+  editing.value = item
+  editShortName.value = item.short_name || ''
+}
+
+function closeShortNameEdit() {
+  editing.value = null
+  editShortName.value = ''
+}
+
+async function saveShortName() {
+  if (!editing.value) return
+  savingShortName.value = true
+  try {
+    const updated = await updateChatShortName(editing.value.chat_id, editShortName.value.trim())
+    const idx = subscriptions.value.findIndex((s) => s.chat_id === updated.chat_id)
+    if (idx >= 0) subscriptions.value[idx] = updated
+    uni.showToast({ title: '已保存', icon: 'success' })
+    closeShortNameEdit()
+  } catch (e) {
+    toastApiError(e, '保存失败')
+  } finally {
+    savingShortName.value = false
+  }
+}
 </script>
 
 <style lang="scss" scoped>
-@import '@/styles/tokens.scss';
 
 .page {
   min-height: 100vh;
@@ -224,12 +281,27 @@ function noop() {}
   gap: 16rpx;
 }
 
-.sub-name {
+.sub-name-wrap {
   flex: 1;
+  min-width: 0;
+}
+
+.sub-name {
+  display: block;
   font-size: 28rpx;
   font-weight: 600;
   color: $color-text;
   line-height: 1.4;
+}
+
+.sub-full-name {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 22rpx;
+  color: $color-text-secondary;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .status-tag {
@@ -277,15 +349,97 @@ function noop() {}
   white-space: nowrap;
 }
 
-.sub-cancel {
+.sub-actions {
+  display: flex;
   border-top: 1rpx solid $color-border;
+}
+
+.sub-edit,
+.sub-cancel {
+  flex: 1;
   padding: 20rpx;
   text-align: center;
   font-size: 26rpx;
+
+  &:active {
+    background: $color-primary-light;
+  }
+}
+
+.sub-edit {
+  color: $color-primary;
+  border-right: 1rpx solid $color-border;
+}
+
+.sub-cancel {
   color: $color-danger;
 
   &:active {
     background: #fff0f0;
+  }
+}
+
+.modal-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48rpx;
+  z-index: 100;
+}
+
+.modal {
+  width: 100%;
+  padding: 32rpx;
+}
+
+.modal-title {
+  display: block;
+  font-size: 32rpx;
+  font-weight: 600;
+  color: $color-text;
+}
+
+.modal-hint {
+  display: block;
+  margin-top: 12rpx;
+  font-size: 24rpx;
+  color: $color-text-secondary;
+  line-height: 1.5;
+}
+
+.modal-input {
+  margin-top: 24rpx;
+  padding: 20rpx;
+  border: 1rpx solid $color-border;
+  border-radius: $radius-button;
+  font-size: 28rpx;
+}
+
+.modal-actions {
+  margin-top: 28rpx;
+  display: flex;
+  gap: 16rpx;
+}
+
+.modal-btn {
+  flex: 1;
+  height: 72rpx;
+  line-height: 72rpx;
+  font-size: 28rpx;
+  margin: 0;
+  background: #fff;
+  color: $color-text;
+
+  &.primary {
+    background: $color-primary;
+    color: #fff;
+  }
+
+  &::after {
+    border: none;
   }
 }
 

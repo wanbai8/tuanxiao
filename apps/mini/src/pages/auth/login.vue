@@ -145,7 +145,6 @@ async function doWxLogin() {
 </script>
 
 <style lang="scss" scoped>
-@import '@/styles/tokens.scss';
 
 .login-page {
   min-height: 100vh;

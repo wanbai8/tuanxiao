@@ -40,11 +40,13 @@ class ReviewQueueItem(BaseModel):
     id: str
     order_line_id: str
     chat_name: str
+    buyer_nickname: str = ""
+    buyer_avatar_url: str = ""
     owner_user_id: str | None = None
     message_text: str
     parsed_summary: str = ""
     product_name: str = ""
-    quantity: int = 0
+    quantity: float = 0
     unit: str = "份"
     parse_source: str = ""
     review_status: str = "pending"
@@ -59,7 +61,7 @@ class ReviewQueueItem(BaseModel):
 class ReviewApproveRequest(BaseModel):
     order_line_id: str
     corrected_product: str | None = None
-    corrected_quantity: int | None = None
+    corrected_quantity: float | None = None
     corrected_unit: str | None = None
     catalog_id: str | None = None
     remember_alias: bool = False

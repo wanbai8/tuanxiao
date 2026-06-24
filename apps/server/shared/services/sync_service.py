@@ -14,6 +14,7 @@ from analyzer.llm import is_llm_enabled
 from analyzer.pipeline import AnalyzerPipeline
 from collector.service import CollectorService
 from shared.models.message import Message, SyncCursor
+from shared.services.member_avatar_service import MemberAvatarService
 from shared.services.stats_service import StatsService
 
 log = logging.getLogger("sync")
@@ -83,6 +84,12 @@ class SyncService:
             errors.extend(result.errors)
         elif run_collect:
             skipped_recent = True
+
+        if run_collect and resolved:
+            try:
+                MemberAvatarService(self.db).sync_for_chat_ids(resolved)
+            except Exception:
+                log.exception("头像缓存同步失败 chats=%s", len(resolved))
 
         llm_on = use_llm if use_llm is not None else is_llm_enabled(self.db)
         ran_analyze = False

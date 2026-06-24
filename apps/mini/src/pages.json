@@ -45,6 +45,14 @@
       }
     },
     {
+      "path": "pages/stats/pending",
+      "style": {
+        "navigationBarTitleText": "待确认",
+        "enablePullDownRefresh": true,
+        "backgroundTextStyle": "dark"
+      }
+    },
+    {
       "path": "pages/stats/orders",
       "style": {
         "navigationBarTitleText": "订单明细",
@@ -92,6 +100,26 @@
       "path": "pages/mine/guide",
       "style": {
         "navigationBarTitleText": "使用说明"
+      }
+    },
+    {
+      "path": "pages/catalog/list",
+      "style": {
+        "navigationBarTitleText": "产品管理",
+        "enablePullDownRefresh": true,
+        "backgroundTextStyle": "dark"
+      }
+    },
+    {
+      "path": "pages/catalog/edit",
+      "style": {
+        "navigationBarTitleText": "编辑产品"
+      }
+    },
+    {
+      "path": "pages/catalog/detail",
+      "style": {
+        "navigationBarTitleText": "产品详情"
       }
     }
   ],

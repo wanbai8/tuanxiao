@@ -5,17 +5,77 @@ from datetime import date, datetime, time
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select
+from sqlalchemy import String, case, cast, func, literal, or_, select
 from sqlalchemy.orm import Session
 
+from analyzer.product_match import match_product
+from analyzer.quantity import normalize_qty_unit
 from analyzer.trust import REVIEW_PENDING
+from analyzer.text_clean import strip_at_mentions
 from shared.models.chat import Chat
+from shared.models.message import Message
 from shared.models.order_line import OrderLine
+from shared.models.product_catalog import ProductAlias, ProductCatalog
 from shared.models.stat_snapshot import StatSnapshot
+from shared.chat_display import chat_display_name
+from shared.integrations.catalog_announcement import (
+    ANNOUNCE_RE,
+    announcement_matches_product,
+    extract_announcement_product_title,
+    is_announcement_sender,
+    is_summary_announcement,
+)
 from shared.services.chat_service import ChatService
 
 # 小程序日期筛选按国内日历日（与前端「今天/昨天」一致）
 _CN_TZ = ZoneInfo("Asia/Shanghai")
+
+
+def _canon_unit_col():
+    """汇总时斤/kg/千克 统一为公斤，避免同品拆行。"""
+    return case(
+        (OrderLine.unit == "斤", literal("公斤")),
+        (func.lower(OrderLine.unit) == "kg", literal("公斤")),
+        (OrderLine.unit == "千克", literal("公斤")),
+        else_=OrderLine.unit,
+    )
+
+
+def _canon_qty_col():
+    return case(
+        (OrderLine.unit == "斤", OrderLine.quantity * 0.5),
+        else_=OrderLine.quantity,
+    )
+
+
+def _nested_product_names(a: str, b: str) -> bool:
+    """同品不同写法：面包 / 普洱面包原味。"""
+    if not a or not b or a == b:
+        return a == b
+    short, long = (a, b) if len(a) <= len(b) else (b, a)
+    return len(short) >= 2 and short in long
+
+
+def _pick_display_product(db: Session, user_id: uuid.UUID, names: list[str]) -> str:
+    for name in sorted(names, key=len, reverse=True):
+        m = match_product(db, user_id, name)
+        if m:
+            return m.canonical_name
+    return min(names, key=len)
+
+
+def summary_merge_key_expr():
+    """多群汇总：有 catalog_id 按产品库合并，否则按品名。"""
+    return func.coalesce(cast(OrderLine.catalog_id, String), OrderLine.product_name)
+
+
+def _catalog_id_from_merge_key(merge_key: str | None) -> uuid.UUID | None:
+    if not merge_key:
+        return None
+    try:
+        return uuid.UUID(str(merge_key))
+    except ValueError:
+        return None
 
 
 class StatsService:
@@ -43,26 +103,116 @@ class StatsService:
             ).scalars()
         )
 
+    def _today_announcement_titles(
+        self, chat_ids: list[uuid.UUID], start: datetime, end: datetime
+    ) -> list[str]:
+        if not chat_ids:
+            return []
+        rows = self.db.execute(
+            select(Message.content, Message.sender_nickname).where(
+                Message.chat_id.in_(chat_ids),
+                Message.sent_at >= start,
+                Message.sent_at <= end,
+                Message.msg_type == "text",
+            )
+        ).all()
+        seen: set[str] = set()
+        titles: list[str] = []
+        for content, sender in rows:
+            if not is_announcement_sender(sender):
+                continue
+            if not ANNOUNCE_RE.search(content) or is_summary_announcement(content):
+                continue
+            title = extract_announcement_product_title(content)
+            if title and title not in seen:
+                seen.add(title)
+                titles.append(title)
+        return titles
+
+    def _published_on_clause(
+        self, user_id: uuid.UUID, day: date, chat_ids: list[uuid.UUID] | None = None
+    ):
+        """当日开团：产品库 last_published_at 或群消息开团公告。"""
+        start, end = self._range_bounds(day, day)
+        ids = self._resolve_chat_ids(user_id, chat_ids or [])
+        catalog_rows = list(
+            self.db.execute(
+                select(ProductCatalog.id, ProductCatalog.canonical_name).where(
+                    ProductCatalog.user_id == user_id,
+                    ProductCatalog.last_published_at.isnot(None),
+                    ProductCatalog.last_published_at >= start,
+                    ProductCatalog.last_published_at <= end,
+                )
+            ).all()
+        )
+        ann_titles = self._today_announcement_titles(ids, start, end)
+        if not catalog_rows and not ann_titles:
+            return False, None
+
+        catalog_ids = [row.id for row in catalog_rows]
+        match_names = {row.canonical_name for row in catalog_rows}
+        if catalog_ids:
+            match_names.update(
+                self.db.execute(
+                    select(ProductAlias.alias).where(
+                        ProductAlias.user_id == user_id,
+                        ProductAlias.catalog_id.in_(catalog_ids),
+                    )
+                ).scalars()
+            )
+
+        if ann_titles and ids:
+            for pn in self.db.execute(
+                select(OrderLine.product_name)
+                .where(
+                    OrderLine.chat_id.in_(ids),
+                    OrderLine.deleted_at.is_(None),
+                    OrderLine.message_at >= start,
+                    OrderLine.message_at <= end,
+                )
+                .distinct()
+            ).scalars():
+                if any(announcement_matches_product(t, pn) for t in ann_titles):
+                    match_names.add(pn)
+
+        clauses = []
+        if catalog_ids:
+            clauses.append(OrderLine.catalog_id.in_(catalog_ids))
+        if match_names:
+            clauses.append(OrderLine.product_name.in_(list(match_names)))
+        if not clauses:
+            return False, None
+        return True, or_(*clauses) if len(clauses) > 1 else clauses[0]
+
     def pending_review_count(
-        self, user_id: uuid.UUID, chat_ids: list[uuid.UUID], date_from: date, date_to: date
+        self,
+        user_id: uuid.UUID,
+        chat_ids: list[uuid.UUID],
+        date_from: date,
+        date_to: date,
+        *,
+        published_on: date | None = None,
     ) -> int:
         ids = self._resolve_chat_ids(user_id, chat_ids)
         if not ids:
             return 0
         start, end = self._range_bounds(date_from, date_to)
+        ok, pub_clause = (
+            self._published_on_clause(user_id, published_on, chat_ids) if published_on else (True, None)
+        )
+        if not ok:
+            return 0
+        where = [
+            OrderLine.chat_id.in_(ids),
+            OrderLine.deleted_at.is_(None),
+            OrderLine.review_status == REVIEW_PENDING,
+            OrderLine.message_at >= start,
+            OrderLine.message_at <= end,
+        ]
+        if pub_clause is not None:
+            where.append(pub_clause)
         return int(
-            self.db.execute(
-                select(func.count())
-                .select_from(OrderLine)
-                .where(
-                    OrderLine.chat_id.in_(ids),
-                    OrderLine.deleted_at.is_(None),
-                    OrderLine.review_status == REVIEW_PENDING,
-                    OrderLine.message_at >= start,
-                    OrderLine.message_at <= end,
-                )
-            ).scalar_one()
-            or 0
+            self.db.execute(select(func.count()).select_from(OrderLine).where(*where)).scalar_one() or 0
         )
 
     def parse_metrics(self, user_id: uuid.UUID) -> dict[str, int]:
@@ -153,60 +303,207 @@ class StatsService:
             )
         self.db.commit()
 
+    def _load_catalog_map(self, user_id: uuid.UUID) -> dict[uuid.UUID, ProductCatalog]:
+        rows = self.db.execute(
+            select(ProductCatalog).where(
+                ProductCatalog.user_id == user_id,
+                ProductCatalog.enabled.is_(True),
+            )
+        ).scalars()
+        return {row.id: row for row in rows}
+
+    def _resolve_line_group(
+        self,
+        user_id: uuid.UUID,
+        line: OrderLine,
+        catalogs: dict[uuid.UUID, ProductCatalog],
+        *,
+        merge_across: bool,
+    ) -> tuple[tuple, str, str, str, float]:
+        spec = (line.spec or "").strip()
+        raw_name = strip_at_mentions((line.product_name or "").strip())
+        qty, unit = normalize_qty_unit(float(line.quantity or 0), line.unit or "份")
+        cid = line.catalog_id
+
+        if not cid:
+            matched = match_product(self.db, user_id, raw_name)
+            if matched:
+                cid = matched.catalog_id
+                if raw_name != matched.canonical_name and matched.canonical_name in raw_name:
+                    tail = raw_name.replace(matched.canonical_name, "", 1).strip()
+                    if tail and not spec:
+                        spec = tail
+
+        chat_key = "" if merge_across else str(line.chat_id)
+        if cid and cid in catalogs:
+            cat = catalogs[cid]
+            display = cat.canonical_name
+            # 产品库未设多规格时，统一用 canonical 合并
+            group_spec = spec if (cat.spec or "").strip() else ""
+            group_key = ("c", str(cid), group_spec, unit, chat_key)
+        else:
+            display = raw_name
+            group_key = ("n", raw_name, spec, unit, chat_key)
+        return group_key, display, spec, unit, qty
+
+    def _collapse_nested_rows(self, user_id: uuid.UUID, rows: list[dict]) -> list[dict]:
+        """无规格拆分时，合并品名包含关系的行（用产品库名或较短品名）。"""
+        if len(rows) < 2:
+            return rows
+        used = [False] * len(rows)
+        out: list[dict] = []
+        for i, a in enumerate(rows):
+            if used[i]:
+                continue
+            merged = dict(a)
+            names = [a["product"]]
+            for j in range(i + 1, len(rows)):
+                if used[j]:
+                    continue
+                b = rows[j]
+                if a.get("chat_name") != b.get("chat_name"):
+                    continue
+                if (a.get("spec") or "") or (b.get("spec") or ""):
+                    continue
+                if a.get("unit") != b.get("unit"):
+                    continue
+                if not _nested_product_names(a["product"], b["product"]):
+                    continue
+                used[j] = True
+                names.append(b["product"])
+                merged["quantity"] = float(merged["quantity"]) + float(b["quantity"])
+                merged["buyer_count"] = int(merged["buyer_count"]) + int(b["buyer_count"])
+                merged["amount"] = float(merged["amount"]) + float(b["amount"])
+            merged["product"] = _pick_display_product(self.db, user_id, names)
+            out.append(merged)
+        return out
+
+    def _catalog_display_names(self, catalog_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
+        if not catalog_ids:
+            return {}
+        rows = self.db.execute(
+            select(ProductCatalog.id, ProductCatalog.canonical_name).where(ProductCatalog.id.in_(catalog_ids))
+        ).all()
+        return {row.id: row.canonical_name for row in rows}
+
+    def _product_filter(self, user_id: uuid.UUID, product: str):
+        name = (product or "").strip()
+        if not name:
+            return None
+        clauses: list = [OrderLine.product_name == name]
+        catalog_ids = set(
+            self.db.execute(
+                select(ProductCatalog.id).where(
+                    ProductCatalog.user_id == user_id,
+                    ProductCatalog.canonical_name == name,
+                )
+            ).scalars()
+        )
+        catalog_ids.update(
+            self.db.execute(
+                select(ProductAlias.catalog_id).where(
+                    ProductAlias.user_id == user_id,
+                    ProductAlias.alias == name,
+                )
+            ).scalars()
+        )
+        if catalog_ids:
+            clauses.append(OrderLine.catalog_id.in_(catalog_ids))
+            for alias in self.db.execute(
+                select(ProductAlias.alias).where(
+                    ProductAlias.user_id == user_id,
+                    ProductAlias.catalog_id.in_(catalog_ids),
+                )
+            ).scalars():
+                clauses.append(OrderLine.product_name == alias)
+        # 与汇总合并一致：普洱面包原味 ↔ 面包
+        if len(name) >= 2:
+            clauses.append(OrderLine.product_name.contains(name))
+        return or_(*clauses)
+
     def summary_rows(
-        self, user_id: uuid.UUID, chat_ids: list[uuid.UUID], date_from: date, date_to: date
+        self,
+        user_id: uuid.UUID,
+        chat_ids: list[uuid.UUID],
+        date_from: date,
+        date_to: date,
+        *,
+        published_on: date | None = None,
     ) -> tuple[list[dict], float]:
         ids = self._resolve_chat_ids(user_id, chat_ids)
         if not ids:
             return [], 0.0
         start, end = self._range_bounds(date_from, date_to)
+        ok, pub_clause = (
+            self._published_on_clause(user_id, published_on, chat_ids) if published_on else (True, None)
+        )
+        if not ok:
+            return [], 0.0
+        merge_across = len(ids) > 1
+        from shared.services.subscription_service import SubscriptionService
+
+        short_map = SubscriptionService(self.db).short_name_map(user_id, list(ids))
         chat_names = {
-            c.id: c.name
+            c.id: chat_display_name(c.name, short_map.get(c.id, ""))
             for c in self.db.execute(select(Chat).where(Chat.id.in_(ids))).scalars()
         }
-        rows = self.db.execute(
-            select(
-                OrderLine.chat_id,
-                OrderLine.product_name,
-                OrderLine.spec,
-                OrderLine.unit,
-                OrderLine.unit_price,
-                func.sum(OrderLine.quantity).label("qty"),
-                func.count(func.distinct(OrderLine.buyer_nickname)).label("buyers"),
-                func.sum(OrderLine.amount_est).label("amount"),
-            )
-            .where(
-                OrderLine.chat_id.in_(ids),
-                OrderLine.deleted_at.is_(None),
-                OrderLine.message_at >= start,
-                OrderLine.message_at <= end,
-            )
-            .group_by(
-                OrderLine.chat_id,
-                OrderLine.product_name,
-                OrderLine.spec,
-                OrderLine.unit,
-                OrderLine.unit_price,
-            )
-            .order_by(OrderLine.product_name, OrderLine.unit)
-        ).all()
-        result: list[dict] = []
+        base_where: list = [
+            OrderLine.chat_id.in_(ids),
+            OrderLine.deleted_at.is_(None),
+            OrderLine.message_at >= start,
+            OrderLine.message_at <= end,
+        ]
+        if pub_clause is not None:
+            base_where.append(pub_clause)
+
+        catalogs = self._load_catalog_map(user_id)
+        lines = list(
+            self.db.execute(select(OrderLine).where(*base_where)).scalars()
+        )
+
+        buckets: dict[tuple, dict] = {}
         total = Decimal("0")
-        for row in rows:
-            amount = Decimal(row.amount or 0)
+        for line in lines:
+            group_key, display, spec, unit, qty = self._resolve_line_group(
+                user_id, line, catalogs, merge_across=merge_across
+            )
+            amount = Decimal(line.amount_est or 0)
             total += amount
+            if group_key not in buckets:
+                buckets[group_key] = {
+                    "chat_name": "" if merge_across else chat_names.get(line.chat_id, ""),
+                    "product": display,
+                    "spec": spec,
+                    "unit": unit,
+                    "unit_price": float(line.unit_price or 0),
+                    "quantity": 0.0,
+                    "buyers": set(),
+                    "amount": 0.0,
+                }
+            b = buckets[group_key]
+            b["quantity"] += qty
+            b["buyers"].add(line.buyer_nickname or "")
+            b["amount"] += float(amount)
+            if float(line.unit_price or 0) > float(b.get("unit_price") or 0):
+                b["unit_price"] = float(line.unit_price or 0)
+
+        result: list[dict] = []
+        for b in buckets.values():
+            qty = b["quantity"]
             result.append(
                 {
-                    "chat_name": chat_names.get(row.chat_id, ""),
-                    "product": row.product_name,
-                    "spec": row.spec or "",
-                    "unit": row.unit or "份",
-                    "unit_price": float(row.unit_price or 0),
-                    "quantity": int(row.qty or 0) if float(row.qty or 0).is_integer() else float(row.qty or 0),
-                    "buyer_count": int(row.buyers or 0),
-                    "amount": float(amount),
+                    "chat_name": b["chat_name"],
+                    "product": b["product"],
+                    "spec": b["spec"],
+                    "unit": b["unit"],
+                    "unit_price": b["unit_price"],
+                    "quantity": int(qty) if float(qty).is_integer() else round(qty, 3),
+                    "buyer_count": len(b["buyers"]),
+                    "amount": round(b["amount"], 2),
                 }
             )
+        result.sort(key=lambda r: (r["chat_name"], r["product"], r["spec"]))
+        result = self._collapse_nested_rows(user_id, result)
         return result, float(total)
 
     def order_lines(
@@ -228,7 +525,9 @@ class StatsService:
             OrderLine.message_at <= end,
         )
         if product:
-            q = q.where(OrderLine.product_name == product)
+            clause = self._product_filter(user_id, product)
+            if clause is not None:
+                q = q.where(clause)
         q = q.order_by(OrderLine.message_at.desc())
         items = list(self.db.execute(q).scalars())
         products = list(
@@ -236,6 +535,66 @@ class StatsService:
                 select(OrderLine.product_name)
                 .where(
                     OrderLine.chat_id.in_(ids),
+                    OrderLine.deleted_at.is_(None),
+                    OrderLine.message_at >= start,
+                    OrderLine.message_at <= end,
+                )
+                .distinct()
+                .order_by(OrderLine.product_name)
+            ).scalars()
+        )
+        return items, products
+
+    def pending_order_lines(
+        self,
+        user_id: uuid.UUID,
+        chat_ids: list[uuid.UUID],
+        date_from: date,
+        date_to: date,
+    ) -> list[OrderLine]:
+        ids = self._resolve_chat_ids(user_id, chat_ids)
+        if not ids:
+            return []
+        start, end = self._range_bounds(date_from, date_to)
+        return list(
+            self.db.execute(
+                select(OrderLine)
+                .where(
+                    OrderLine.chat_id.in_(ids),
+                    OrderLine.deleted_at.is_(None),
+                    OrderLine.message_at >= start,
+                    OrderLine.message_at <= end,
+                    OrderLine.review_status == REVIEW_PENDING,
+                )
+                .order_by(OrderLine.message_at.desc())
+            ).scalars()
+        )
+
+    def admin_order_lines(
+        self,
+        date_from: date,
+        date_to: date,
+        *,
+        chat_id: uuid.UUID | None = None,
+        product: str | None = None,
+        limit: int = 200,
+    ) -> tuple[list[OrderLine], list[str]]:
+        start, end = self._range_bounds(date_from, date_to)
+        q = select(OrderLine).where(
+            OrderLine.deleted_at.is_(None),
+            OrderLine.message_at >= start,
+            OrderLine.message_at <= end,
+        )
+        if chat_id is not None:
+            q = q.where(OrderLine.chat_id == chat_id)
+        if product:
+            q = q.where(OrderLine.product_name.ilike(f"%{product.strip()}%"))
+        q = q.order_by(OrderLine.message_at.desc()).limit(limit)
+        items = list(self.db.execute(q).scalars())
+        products = list(
+            self.db.execute(
+                select(OrderLine.product_name)
+                .where(
                     OrderLine.deleted_at.is_(None),
                     OrderLine.message_at >= start,
                     OrderLine.message_at <= end,

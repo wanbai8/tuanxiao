@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime, time, timezone
+from decimal import Decimal
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from analyzer.confidence import score_for_order_line
 from analyzer.trust import PARSE_SOURCE_LLM, PARSE_SOURCE_RULE, REVIEW_APPROVED, REVIEW_AUTO_OK, REVIEW_PENDING, REVIEW_REJECTED
 from shared.models.broadcast import BroadcastJob
 from shared.models.order_line import OrderLineAudit
@@ -15,6 +17,7 @@ from shared.models.message import Message, SyncCursor
 from shared.models.order_line import OrderLine
 from shared.models.subscription import ChatSubscription
 from shared.models.user import User, UserStatus
+from shared.services.order_line_service import OrderLineService
 from shared.services.stats_service import StatsService
 from shared.schemas.admin import (
     BroadcastAuditItem,
@@ -206,7 +209,20 @@ class AdminService:
         elif tab == "unknown":
             q = q.where(OrderLine.match_note == "unknown_product")
         rows = self.db.execute(q).all()
-        items = [self._build_review_item(line, chat, owner_id) for line, chat, owner_id in rows]
+        lines_only = [line for line, _chat, _owner in rows]
+        line_out = {row["id"]: row for row in OrderLineService(self.db).lines_to_out(lines_only)}
+        items = []
+        for line, chat, owner_id in rows:
+            item = self._build_review_item(line, chat, owner_id)
+            extra = line_out.get(str(line.id), {})
+            items.append(
+                item.model_copy(
+                    update={
+                        "buyer_nickname": extra.get("buyer_nickname", line.buyer_nickname),
+                        "buyer_avatar_url": extra.get("buyer_avatar_url", ""),
+                    }
+                )
+            )
         return ReviewQueueResponse(items=items, total=len(items))
 
     def _build_review_item(self, line: OrderLine, chat: Chat, owner_id: uuid.UUID | None) -> ReviewQueueItem:
@@ -239,7 +255,7 @@ class AdminService:
             unit=line.unit or "份",
             parse_source=line.parse_source or "",
             review_status=line.review_status or REVIEW_PENDING,
-            confidence=_confidence_score(line.confidence),
+            confidence=score_for_order_line(line),
             match_note=match_note,
             catalog_id=cid,
             suggested_catalog_id=suggested_id,
@@ -270,7 +286,7 @@ class AdminService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="订单行不存在")
         before = {
             "product_name": line.product_name,
-            "quantity": line.quantity,
+            "quantity": float(line.quantity) if line.quantity is not None else 0,
             "unit": line.unit,
             "catalog_id": str(line.catalog_id) if line.catalog_id else None,
             "review_status": line.review_status,
@@ -280,7 +296,7 @@ class AdminService:
             line.product_name = body.corrected_product.strip()
         alias_text = (body.alias or body.corrected_product or machine_product or "").strip()
         if body.corrected_quantity is not None:
-            line.quantity = body.corrected_quantity
+            line.quantity = Decimal(str(body.corrected_quantity))
         if body.corrected_unit:
             line.unit = body.corrected_unit.strip()
         owner = self._chat_owner(line.chat_id)
@@ -293,7 +309,7 @@ class AdminService:
             line.product_name = cat.canonical_name
             line.unit_price = cat.unit_price
             if cat.unit_price and line.quantity:
-                line.amount_est = cat.unit_price * line.quantity
+                line.amount_est = cat.unit_price * Decimal(str(line.quantity))
         line.review_status = REVIEW_APPROVED
         line.needs_review = False
         line.is_manual = True
@@ -317,7 +333,7 @@ class AdminService:
             remembered_alias = True
         after = {
             "product_name": line.product_name,
-            "quantity": line.quantity,
+            "quantity": float(line.quantity) if line.quantity is not None else 0,
             "unit": line.unit,
             "catalog_id": str(line.catalog_id) if line.catalog_id else None,
             "review_status": line.review_status,
@@ -501,7 +517,3 @@ class AdminService:
             .order_by(ChatSubscription.subscribed_at.desc())
             .limit(1)
         ).scalar_one_or_none()
-
-
-def _confidence_score(raw: str) -> float:
-    return {"high": 0.9, "medium": 0.6, "low": 0.3}.get(raw, 0.5)

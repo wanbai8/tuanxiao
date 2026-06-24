@@ -47,6 +47,9 @@ export interface UserPublic {
   phone: string
   role: string
   status: string
+  trial_ends_at?: string | null
+  trial_active?: boolean
+  trial_days_remaining?: number | null
 }
 
 export interface DashboardOverview {
@@ -80,6 +83,8 @@ export interface ReviewQueueItem {
   id: string
   order_line_id: string
   chat_name: string
+  buyer_nickname: string
+  buyer_avatar_url: string
   owner_user_id: string | null
   message_text: string
   parsed_summary: string
@@ -109,7 +114,23 @@ export interface SubscriptionRow {
   nickname: string
   chat_id: string
   chat_name: string
-  subscribed_at: string | null
+  enabled: boolean
+  subscribed_at: string
+}
+
+export interface AdminOrderLine {
+  id: string
+  chat_id: string
+  chat_name: string
+  buyer_nickname: string
+  buyer_avatar_url: string
+  product_name: string
+  quantity: number
+  unit: string
+  raw_text: string
+  confidence: string
+  confidence_score?: number
+  message_at: string
 }
 
 export interface BroadcastAuditItem {

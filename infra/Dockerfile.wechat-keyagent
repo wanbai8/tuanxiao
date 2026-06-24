@@ -1,0 +1,27 @@
+FROM python:3.12-slim-bookworm
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git \
+    gcc \
+    libsqlcipher-dev \
+    sqlcipher \
+    procps \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /opt
+RUN git clone --depth 1 https://github.com/sheldonzipingchen/wechat-decrypt.git wechat-decrypt
+
+WORKDIR /opt/wechat-decrypt
+RUN pip install --no-cache-dir -r requirements.txt 2>/dev/null || \
+    pip install --no-cache-dir pycryptodome requests flask
+
+COPY infra/wechat-keyagent/entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
+ENV WECHAT_DATA_GLOB=/data/xwechat_files/*/db_storage \
+    KEYS_DIR=/data/keys \
+    DECRYPTED_DIR=/data/decrypted \
+    KEYAGENT_INTERVAL_SEC=300 \
+    WECHAT_PROCESS_NAME=wechat
+
+ENTRYPOINT ["/entrypoint.sh"]

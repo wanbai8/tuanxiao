@@ -9,7 +9,7 @@
         <view class="checkbox" :class="{ checked: selectedIds.includes(sub.chat_id) }">
           <text v-if="selectedIds.includes(sub.chat_id)" class="check">✓</text>
         </view>
-        <text class="check-label">{{ sub.name }}</text>
+        <text class="check-label">{{ chatDisplayName(sub) }}</text>
       </view>
     </view>
 
@@ -53,6 +53,7 @@ import { createBroadcast } from '@/api/broadcast'
 import { fetchSubscriptions } from '@/api/subscription'
 import { uploadImage } from '@/api/upload'
 import { toastApiError } from '@/utils/api-helpers'
+import { chatDisplayName } from '@/utils/chat-display'
 import type { Subscription } from '@/types/business'
 
 const maxSelect = 20
@@ -138,7 +139,6 @@ function goHistory() {
 </script>
 
 <style lang="scss" scoped>
-@import '@/styles/tokens.scss';
 
 .page {
   min-height: 100vh;

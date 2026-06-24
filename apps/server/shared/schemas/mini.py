@@ -7,6 +7,8 @@ from pydantic import BaseModel, Field
 class AvailableChatOut(BaseModel):
     chat_id: str
     name: str
+    short_name: str = ""
+    display_name: str = ""
     last_message_preview: str = ""
     subscribed: bool = False
 
@@ -19,6 +21,8 @@ class SubscriptionOut(BaseModel):
     id: str
     chat_id: str
     name: str
+    short_name: str = ""
+    display_name: str = ""
     status: str
     last_message_at: str
     last_message_preview: str
@@ -28,15 +32,13 @@ class SubscriptionListResponse(BaseModel):
     items: list[SubscriptionOut]
 
 
+class SubscriptionShortNameUpdate(BaseModel):
+    short_name: str = Field(default="", max_length=64)
+
+
 class CreateSubscriptionsRequest(BaseModel):
     chat_ids: list[str] = Field(min_length=1)
     backfill_days: int = Field(default=7, ge=0, le=90)
-
-
-class HomeSummaryOut(BaseModel):
-    today_orders: int = 0
-    subscription_count: int = 0
-    pending_review: int = 0
 
 
 class StatsSummaryRowOut(BaseModel):
@@ -48,6 +50,13 @@ class StatsSummaryRowOut(BaseModel):
     quantity: float = 0
     buyer_count: int = 0
     amount: float = 0
+
+
+class HomeSummaryOut(BaseModel):
+    today_orders: int = 0
+    today_income: float = 0
+    pending_review: int = 0
+    product_rows: list[StatsSummaryRowOut] = Field(default_factory=list)
 
 
 class StatsSyncOut(BaseModel):
@@ -62,6 +71,15 @@ class StatsSyncOut(BaseModel):
     errors: list[str] = []
 
 
+class StatsReparseOut(BaseModel):
+    messages_queued: int = 0
+    parsed: int = 0
+    skipped: int = 0
+    failed: int = 0
+    order_lines: int = 0
+    deleted_lines: int = 0
+
+
 class StatsSummaryOut(BaseModel):
     rows: list[StatsSummaryRowOut]
     total_amount: float = 0
@@ -74,13 +92,25 @@ class OrderLineOut(BaseModel):
     chat_id: str
     chat_name: str
     buyer_nickname: str
+    buyer_avatar_url: str = ""
     product_name: str
-    quantity: int
+    quantity: float
     unit: str
     raw_text: str = ""
     confidence: str = "high"
+    confidence_score: float = Field(ge=0, le=1, description="识别可信度 0~1")
+    parse_source: str = ""
+    review_status: str = ""
+    match_note: str | None = None
     message_at: str
     is_manual: bool = False
+
+
+class OrderLineBundleOut(BaseModel):
+    """同一条聊天消息拆出的多行订单（编辑页一次改完）。"""
+
+    items: list[OrderLineOut]
+    raw_text: str = ""
 
 
 class OrderListResponse(BaseModel):

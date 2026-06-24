@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, UniqueConstraint, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -23,6 +23,7 @@ class ChatSubscription(Base):
         UUID(as_uuid=True), ForeignKey(f"{CHAT_GROUPS}.id", ondelete="CASCADE"), nullable=False, index=True
     )
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    short_name: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     backfill_days: Mapped[int] = mapped_column(Integer, nullable=False, default=7)
     subscribed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

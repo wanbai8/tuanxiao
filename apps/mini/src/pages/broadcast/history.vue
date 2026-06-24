@@ -66,7 +66,6 @@ function openDetail(id: string) {
 </script>
 
 <style lang="scss" scoped>
-@import '@/styles/tokens.scss';
 
 .page {
   min-height: 100vh;

@@ -6,6 +6,7 @@ import re
 from dataclasses import dataclass
 
 from analyzer.syntax import ANNOUNCEMENT, CN_NUM, ORDER_HINT, PRICE_NOISE, QTY, SKIP_PREFIXES, UNITS, count_qty_unit_spans, normalize_units
+from analyzer.text_clean import strip_at_mentions
 from analyzer.cancel import is_cancel_message
 
 _SEGMENT_SPLIT = re.compile(r"[，,]+")  # 顿号「、」用于连接商品，不拆段
@@ -158,6 +159,13 @@ def _parse_segment_flat(seg: str, buyer: str) -> list[RuleOrderDraft]:
         unit = m.group(2) or "份"
         return [_draft(buyer, "加单", float(m.group(1)), unit, 0.7, True)]
 
+    # 李子也还要半公斤（须在 TAIL_RE 前，避免「还要」+半+公斤误拆）
+    m = re.match(r"^(?P<product>.+?)(?:也)?还要半(?P<base>公斤|斤|千克)\.?$", seg)
+    if m:
+        prod = re.sub(r"^(?:昨天买的|前天买的|上次买的)", "", m.group("product")).strip()
+        if len(prod) >= 2:
+            return [_draft(buyer, prod, 0.5, _normalize_unit(m.group("base")), 0.88, False)]
+
     m = _GE_RE.match(seg)
     if m:
         names = re.split(r"[、,，]", m.group("products"))
@@ -240,6 +248,7 @@ def _draft(
     conf: float,
     review: bool,
 ) -> RuleOrderDraft:
+    product = strip_at_mentions(product.strip())
     qty_out: int | float = int(qty) if qty.is_integer() else qty
     return RuleOrderDraft(
         buyer_nickname=buyer,

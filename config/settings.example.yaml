@@ -26,5 +26,16 @@ cursor_agent:
   model: composer-2.5
   workspace_path: ""
 
+qiniu:
+  enabled: "true"
+  access_key: ""
+  secret_key: ""
+  bucket: "sx-baozi"
+  region: "z2"
+  upload_url: ""
+  public_url_base: "https://f.sx.o8o.work"
+  key_prefix: "tuanxiao"
+  token_expire_seconds: "600"
+
 tunnel:
   public_base_url: https://zb.o8o.work

@@ -193,7 +193,7 @@ class ExportService:
     ) -> tuple[str, Path]:
         rows, total = self.stats.summary_rows(user_id, chat_ids, date_from, date_to)
         lines, _ = self.stats.order_lines(user_id, chat_ids, date_from, date_to)
-        names = self.order_lines.chat_name_map(lines)
+        names = self.order_lines.chat_name_map(lines, user_id=user_id)
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
         ext = "xlsx" if fmt == "xlsx" else "csv"
         filename = f"tuanxiao_{user_id.hex[:8]}_{stamp}.{ext}"

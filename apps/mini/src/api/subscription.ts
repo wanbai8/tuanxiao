@@ -40,8 +40,11 @@ export async function createSubscriptions(
   })
 }
 
-export async function fetchHomeSummary(): Promise<HomeSummary> {
-  return request<HomeSummary>('/api/v1/home/summary', { auth: true })
+export async function fetchHomeSummary(sync = false): Promise<HomeSummary> {
+  return request<HomeSummary>(`/api/v1/home/summary${qs({ sync: sync ? '1' : undefined })}`, {
+    auth: true,
+    timeout: sync ? 180_000 : 60_000,
+  })
 }
 
 export async function fetchStatsSummary(params: {
@@ -50,6 +53,8 @@ export async function fetchStatsSummary(params: {
   to: string
   /** false 只读库内已有统计，不拉微信 */
   sync?: boolean
+  /** 仅统计 last_published_at 为当日的开团产品 */
+  only_published_today?: boolean
 }): Promise<StatsSummary> {
   const doSync = params.sync !== false
   return request<StatsSummary>(
@@ -58,6 +63,7 @@ export async function fetchStatsSummary(params: {
       from: params.from,
       to: params.to,
       sync: doSync ? '1' : '0',
+      only_published_today: params.only_published_today ? '1' : undefined,
     })}`,
     { auth: true, timeout: doSync ? 180_000 : 60_000 },
   )
@@ -65,4 +71,15 @@ export async function fetchStatsSummary(params: {
 
 export async function cancelSubscription(id: string): Promise<void> {
   await request(`/api/v1/subscriptions/${id}`, { method: 'DELETE', auth: true })
+}
+
+export async function updateChatShortName(
+  chatId: string,
+  shortName: string,
+): Promise<Subscription> {
+  return request<Subscription>(`/api/v1/subscriptions/${chatId}/short-name`, {
+    method: 'PATCH',
+    auth: true,
+    data: { short_name: shortName },
+  })
 }

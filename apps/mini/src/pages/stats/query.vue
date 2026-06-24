@@ -1,5 +1,6 @@
 <template>
-  <view class="page">
+  <view class="page-root">
+    <view class="page-body">
     <view class="filter card">
       <text class="label">选择群聊</text>
       <scroll-view scroll-x class="chips-scroll" :show-scrollbar="false">
@@ -11,7 +12,7 @@
             :class="{ active: selectedIds.includes(sub.chat_id) }"
             @tap="toggleChat(sub.chat_id)"
           >
-            <text class="chip-text">{{ shortName(sub.name) }}</text>
+            <text class="chip-text">{{ chatDisplayName(sub) }}</text>
             <text
               v-if="selectedIds.includes(sub.chat_id)"
               class="chip-close"
@@ -39,13 +40,29 @@
         <text v-if="preset === 'custom'" class="date-edit">修改</text>
       </view>
 
-      <button class="query-btn btn-primary" :loading="loading" :loading-text="loadingText" @tap="runQuery">
-        查询统计
-      </button>
+      <view class="query-actions">
+        <button
+          class="query-btn btn-primary"
+          :loading="loading"
+          :loading-text="loadingText"
+          @tap="runQuery"
+        >
+          查询统计
+        </button>
+        <button
+          class="reset-btn"
+          :loading="resetting"
+          :disabled="loading"
+          @tap="handleReset"
+        >
+          重置
+        </button>
+      </view>
     </view>
 
-    <view v-if="queried && (result.pending_review_count ?? 0) > 0" class="pending-banner card">
-      <text>统计含全部解析数据；另有 {{ result.pending_review_count }} 条待 PC 标记</text>
+    <view v-if="queried && (result.pending_review_count ?? 0) > 0" class="pending-banner card" @tap="goPending">
+      <text>另有 {{ result.pending_review_count }} 条待人工确认</text>
+      <text class="pending-link">去处理 ›</text>
     </view>
 
     <view v-if="!queried" class="empty card">
@@ -73,6 +90,7 @@
         </view>
       </view>
     </view>
+    </view>
 
     <view v-if="queried && result.rows.length" class="footer">
       <view class="footer-actions">
@@ -87,8 +105,10 @@
 import { ref } from 'vue'
 import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { fetchStatsSummary, fetchSubscriptions } from '@/api/subscription'
+import { reparseStats } from '@/api/stats'
 import { toastApiError } from '@/utils/api-helpers'
 import { formatQuantity } from '@/utils/format-quantity'
+import { chatDisplayName } from '@/utils/chat-display'
 import { useStatsFilterStore } from '@/stores/stats-filter'
 import type { DatePreset, StatsSummary, Subscription } from '@/types/business'
 
@@ -100,6 +120,7 @@ const preset = ref<DatePreset>('today')
 const from = ref(statsFilter.from)
 const to = ref(statsFilter.to)
 const loading = ref(false)
+const resetting = ref(false)
 const loadingText = ref('查询中…')
 const queried = ref(false)
 const result = ref<StatsSummary>({ rows: [], total_amount: 0, pending_review_count: 0 })
@@ -140,17 +161,12 @@ onPullDownRefresh(async () => {
 function syncFromStore() {
   selectedIds.value = [...statsFilter.chatIds]
   if (!selectedIds.value.length && subscriptions.value.length) {
-    selectedIds.value = [subscriptions.value[0].chat_id]
+    selectedIds.value = subscriptions.value.map((s) => s.chat_id)
     statsFilter.setChatIds([...selectedIds.value])
   }
   preset.value = statsFilter.preset
   from.value = statsFilter.from
   to.value = statsFilter.to
-}
-
-function shortName(name: string) {
-  const plain = name.replace(/[^\u4e00-\u9fa5a-zA-Z0-9]/g, '')
-  return plain.length > 8 ? `${plain.slice(0, 8)}…` : plain || name.slice(0, 8)
 }
 
 function toggleChat(chatId: string) {
@@ -215,6 +231,45 @@ async function runQuery(options?: { silent?: boolean; sync?: boolean }) {
   }
 }
 
+function handleReset() {
+  if (!selectedIds.value.length) {
+    uni.showToast({ title: '请先选择群聊', icon: 'none' })
+    return
+  }
+  uni.showModal({
+    title: '重新解析',
+    content: `将清除 ${from.value} 至 ${to.value} 范围内已有订单，并按最新规则重新解析。是否继续？`,
+    confirmColor: '#D81E1E',
+    success: async (res) => {
+      if (!res.confirm) return
+      resetting.value = true
+      try {
+        statsFilter.setChatIds([...selectedIds.value])
+        statsFilter.setRange(from.value, to.value)
+        const out = await reparseStats({
+          chat_ids: selectedIds.value,
+          from: from.value,
+          to: to.value,
+        })
+        uni.showToast({
+          title: `已重跑 ${out.parsed} 条，新增 ${out.order_lines} 单`,
+          icon: 'none',
+          duration: 2500,
+        })
+        await runQuery({ silent: true, sync: false })
+      } catch (e) {
+        toastApiError(e, '重置失败')
+      } finally {
+        resetting.value = false
+      }
+    },
+  })
+}
+
+function goPending() {
+  uni.navigateTo({ url: '/pages/stats/pending' })
+}
+
 function goOrders(product?: string) {
   if (!queried.value || !result.value.rows.length) {
     uni.showToast({ title: '请先查询统计', icon: 'none' })
@@ -247,14 +302,16 @@ function goExport() {
 </script>
 
 <style lang="scss" scoped>
-@import '@/styles/tokens.scss';
 
-.page {
+.page-root {
   min-height: 100vh;
   background: $color-bg;
+}
+
+.page-body {
   padding: 24rpx;
-  /* 固定底栏 + TabBar 占位 */
-  padding-bottom: calc(140rpx + 100rpx + env(safe-area-inset-bottom));
+  /* Tab 页：底栏高度 72+24，TabBar 自己处理 Home 条，勿再加 safe-area */
+  padding-bottom: 108rpx;
   box-sizing: border-box;
 }
 
@@ -354,12 +411,42 @@ function goExport() {
   color: $color-primary;
 }
 
-.query-btn {
+.query-actions {
   margin-top: 28rpx;
-  width: 100%;
+  display: flex;
+  gap: 16rpx;
+  align-items: stretch;
+}
+
+.query-btn {
+  flex: 1;
+  margin-top: 0;
+  width: auto;
   height: 88rpx;
   line-height: 88rpx;
   font-size: 30rpx;
+}
+
+.reset-btn {
+  flex-shrink: 0;
+  width: 136rpx;
+  height: 88rpx;
+  line-height: 88rpx;
+  font-size: 26rpx;
+  margin: 0;
+  padding: 0;
+  background: #fff;
+  color: $color-text-secondary;
+  border: 1rpx solid $color-border;
+  border-radius: $radius-button;
+
+  &::after {
+    border: none;
+  }
+
+  &[disabled] {
+    opacity: 0.5;
+  }
 }
 
 .empty {
@@ -394,6 +481,27 @@ function goExport() {
 .empty-text {
   font-size: 26rpx;
   color: $color-text-secondary;
+}
+
+.pending-banner {
+  margin-top: 20rpx;
+  padding: 24rpx 28rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 26rpx;
+  color: $color-danger;
+  background: #fff8f8;
+  border: 1rpx solid rgba($color-danger, 0.2);
+
+  &:active {
+    opacity: 0.85;
+  }
+}
+
+.pending-link {
+  color: $color-primary;
+  flex-shrink: 0;
 }
 
 .result {
@@ -475,11 +583,12 @@ function goExport() {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 100rpx;
+  bottom: 0;
+  z-index: 100;
   background: #fff;
   border-top: 1rpx solid $color-border;
-  padding: 12rpx 24rpx 8rpx;
-  box-shadow: 0 -4rpx 24rpx rgba(0, 0, 0, 0.04);
+  padding: 12rpx 24rpx;
+  box-shadow: 0 -4rpx 20rpx rgba(0, 0, 0, 0.05);
 }
 
 .footer-actions {

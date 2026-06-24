@@ -10,6 +10,7 @@ from shared.integrations.wechat_cli import list_group_sessions, session_timestam
 from shared.models.chat import Chat
 from shared.models.message import Message
 from shared.models.subscription import ChatSubscription
+from shared.chat_display import chat_display_name
 
 
 class ChatService:
@@ -42,8 +43,8 @@ class ChatService:
         self.db.flush()
         return chat
 
-    def list_available(self, user_id: uuid.UUID, *, query: str = "") -> list[tuple[Chat, bool]]:
-        sessions = list_group_sessions(query=query)
+    def list_available(self, user_id: uuid.UUID, *, query: str = "") -> list[tuple[Chat, bool, str]]:
+        q = (query or "").strip()
         subscribed_ids = set(
             self.db.execute(
                 select(ChatSubscription.chat_id).where(
@@ -54,10 +55,31 @@ class ChatService:
             .scalars()
             .all()
         )
-        result: list[tuple[Chat, bool]] = []
-        for raw in sessions:
+        result: list[tuple[Chat, bool, str]] = []
+        seen: set[uuid.UUID] = set()
+
+        if q:
+            alias_rows = self.db.execute(
+                select(Chat, ChatSubscription.short_name)
+                .join(ChatSubscription, ChatSubscription.chat_id == Chat.id)
+                .where(
+                    ChatSubscription.user_id == user_id,
+                    ChatSubscription.enabled.is_(True),
+                    ChatSubscription.short_name.ilike(f"%{q}%"),
+                )
+            ).all()
+            for chat, short_name in alias_rows:
+                if chat.id in seen:
+                    continue
+                seen.add(chat.id)
+                result.append((chat, chat.id in subscribed_ids, short_name or ""))
+
+        for raw in list_group_sessions(query=q):
             chat = self.upsert_from_session(raw)
-            result.append((chat, chat.id in subscribed_ids))
+            if chat.id in seen:
+                continue
+            seen.add(chat.id)
+            result.append((chat, chat.id in subscribed_ids, ""))
         self.db.commit()
         return result
 

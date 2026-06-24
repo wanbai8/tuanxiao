@@ -29,6 +29,21 @@ def test_kg_order_hint():
     assert parse_order_text("紫洋芋5kg", "x"), "kg 必须能解析出订单行"
 
 
+def test_strip_at_in_product_name():
+    from analyzer.text_clean import strip_at_mentions
+
+    assert strip_at_mentions("@②土特产店-小毛 泡鲁达") == "泡鲁达"
+
+
+def test_parse_at_mention_order():
+    raw = "@②土特产店-小毛 泡鲁达2份"
+    drafts = parse_order_text(raw, "夏沙")
+    assert len(drafts) == 1
+    assert drafts[0].product_name == "泡鲁达"
+    assert drafts[0].quantity == 2
+    assert drafts[0].unit == "份"
+
+
 def test_parse_space_separated_multi_item():
     raw = "芒果2斤 菠萝饭两个"
     drafts = parse_order_text(raw, "x")

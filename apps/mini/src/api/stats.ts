@@ -30,8 +30,28 @@ export async function fetchOrderLines(params: FetchOrdersParams): Promise<OrderL
   )
 }
 
+export async function fetchPendingOrderLines(params: FetchOrdersParams): Promise<OrderListResult> {
+  const doSync = params.sync !== false
+  return request<OrderListResult>(
+    `/api/v1/stats/pending${qs({
+      chat_ids: params.chat_ids.join(','),
+      from: params.from,
+      to: params.to,
+      sync: doSync ? '1' : '0',
+    })}`,
+    { auth: true, timeout: doSync ? 180_000 : 60_000 },
+  )
+}
+
 export async function deleteOrderLine(id: string): Promise<void> {
   await request(`/api/v1/order-lines/${id}`, { method: 'DELETE', auth: true })
+}
+
+export async function approveOrderLine(id: string): Promise<OrderLine> {
+  return request<OrderLine>(`/api/v1/order-lines/${id}/approve`, {
+    method: 'POST',
+    auth: true,
+  })
 }
 
 export async function regenerateStats(params: FetchOrdersParams): Promise<void> {
@@ -45,11 +65,36 @@ export async function regenerateStats(params: FetchOrdersParams): Promise<void> 
   )
 }
 
+export interface StatsReparseResult {
+  messages_queued: number
+  parsed: number
+  skipped: number
+  failed: number
+  order_lines: number
+  deleted_lines: number
+}
+
+export async function reparseStats(params: FetchOrdersParams): Promise<StatsReparseResult> {
+  return request<StatsReparseResult>(
+    `/api/v1/stats/reparse${qs({
+      chat_ids: params.chat_ids.join(','),
+      from: params.from,
+      to: params.to,
+    })}`,
+    { method: 'POST', auth: true, timeout: 300_000 },
+  )
+}
+
 export const PRODUCT_OPTIONS: string[] = []
 
-export async function getOrderLine(id: string): Promise<OrderLine | null> {
+export interface OrderLineBundle {
+  items: OrderLine[]
+  raw_text: string
+}
+
+export async function getOrderLine(id: string): Promise<OrderLineBundle | null> {
   try {
-    return await request<OrderLine>(`/api/v1/order-lines/${id}`, { auth: true })
+    return await request<OrderLineBundle>(`/api/v1/order-lines/${id}`, { auth: true })
   } catch {
     return null
   }
