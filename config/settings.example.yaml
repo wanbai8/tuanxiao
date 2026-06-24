@@ -21,5 +21,10 @@ ollama:
   base_url: http://host.docker.internal:11434
   model: qwen2.5:7b-instruct
 
+cursor_agent:
+  enabled: "true"
+  model: composer-2.5
+  workspace_path: ""
+
 tunnel:
   public_base_url: https://zb.o8o.work

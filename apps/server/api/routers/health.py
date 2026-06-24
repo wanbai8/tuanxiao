@@ -1,13 +1,9 @@
-from fastapi import APIRouter, Depends
-from sqlalchemy import text
-from sqlalchemy.orm import Session
-
-from api.deps import get_database
+from fastapi import APIRouter
 
 router = APIRouter(tags=["health"])
 
 
 @router.get("/health")
-def health(db: Session = Depends(get_database)) -> dict:
-    db.execute(text("SELECT 1"))
+def health() -> dict:
+    """轻量探活，不访问数据库，避免被慢请求拖死。"""
     return {"status": "ok", "service": "tuanxiao-api"}

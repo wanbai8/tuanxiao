@@ -6,7 +6,7 @@ Vue3 + Vite + Element Plus + Pinia，奢华金主题（`#C58E4B`）。
 
 | 路由 | 功能 |
 |------|------|
-| `/login` | ADMIN_TOKEN 登录 |
+| `/login` | 账号密码登录（JWT） |
 | `/dashboard` | 工作台总览 |
 | `/users/pending` | 用户审核 |
 | `/users` | 全部用户 / 改角色 |
@@ -27,8 +27,11 @@ npm run server:dev      # API :8088
 npm run admin:dev       # PC :5173
 ```
 
-登录令牌：`config/.env` 中的 `ADMIN_TOKEN`（默认 `change-me-admin-token`）。
+登录账号：`config/.env` 中 `ADMIN_USERNAME` / `ADMIN_PASSWORD`（默认 `admin` / `change-me-admin-password`）。
 
 ## API
 
-管理端路由前缀：`/api/v1/admin/*`，请求头 `X-Admin-Token`。
+管理端路由前缀：`/api/v1/admin/*`，请求头 `Authorization: Bearer <jwt>`。
+
+- `POST /api/v1/admin/auth/login` — 登录
+- `GET /api/v1/admin/auth/me` — 当前管理员

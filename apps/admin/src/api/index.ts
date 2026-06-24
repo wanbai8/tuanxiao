@@ -24,7 +24,33 @@ export const chatsApi = {
 }
 
 export const analyzeApi = {
-  queue: () => api<{ items: import('@/types/settings').ReviewQueueItem[]; total: number }>('/api/v1/admin/analyze/queue'),
+  queue: (tab = 'all') =>
+    api<{ items: import('@/types/settings').ReviewQueueItem[]; total: number }>(
+      `/api/v1/admin/analyze/queue?tab=${tab}`,
+    ),
+  approve: (body: {
+    order_line_id: string
+    corrected_product?: string
+    corrected_quantity?: number
+    corrected_unit?: string
+    catalog_id?: string
+    remember_alias?: boolean
+    alias?: string
+  }) =>
+    api<void>('/api/v1/admin/analyze/approve', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  reject: (body: { order_line_id: string; reason?: string }) =>
+    api<void>('/api/v1/admin/analyze/reject', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  requeueLlm: (body: { order_line_id: string }) =>
+    api<{ message_id: string; order_lines: number; status: string }>(
+      '/api/v1/admin/analyze/requeue-llm',
+      { method: 'POST', body: JSON.stringify(body) },
+    ),
   replay: (body: { chat_names: string[]; date_from: string; date_to: string }) =>
     api<{ task_id: string; message: string }>('/api/v1/admin/analyze/replay', {
       method: 'POST',
@@ -32,7 +58,32 @@ export const analyzeApi = {
     }),
 }
 
+export const catalogApi = {
+  list: (userId: string) =>
+    api<import('@/types/settings').CatalogProduct[]>(`/api/v1/admin/catalog/products?user_id=${userId}`),
+  create: (body: {
+    user_id: string
+    canonical_name: string
+    spec?: string
+    unit?: string
+    unit_price?: number
+    enabled?: boolean
+    sort_order?: number
+  }) =>
+    api<import('@/types/settings').CatalogProduct>('/api/v1/admin/catalog/products', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  remove: (id: string) =>
+    api<void>(`/api/v1/admin/catalog/products/${id}`, { method: 'DELETE' }),
+}
+
 export const broadcastsApi = {
   list: () =>
     api<{ items: import('@/types/settings').BroadcastAuditItem[]; total: number }>('/api/v1/admin/broadcasts'),
+}
+
+export const systemApi = {
+  status: () =>
+    api<{ items: { name: string; status: string; detail: string }[] }>('/api/v1/admin/system/status'),
 }

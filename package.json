@@ -8,6 +8,8 @@
     "docker:up": "bash scripts/docker-up.sh",
     "docker:down": "docker compose -f infra/docker-compose.yml down",
     "server:dev": "bash scripts/server-dev.sh",
+    "server:restart": "bash scripts/server-restart.sh",
+    "server:restart:bg": "bash scripts/server-restart.sh --bg",
     "server:migrate": "cd apps/server && .venv/bin/alembic upgrade head",
     "import:settings": "apps/server/.venv/bin/python scripts/import-settings.py",
     "admin:install": "npm install --prefix apps/admin",
@@ -17,6 +19,16 @@
     "mini:install": "npm install --prefix apps/mini",
     "mini:dev": "npm run dev:mp-weixin --prefix apps/mini",
     "mini:build": "npm run build:mp-weixin --prefix apps/mini",
-    "smoke": "bash scripts/smoke-test.sh"
+    "mini:build:prod": "NODE_ENV=production npm run build:mp-weixin --prefix apps/mini",
+    "publish:miniapp": "bash scripts/publish-miniapp-weapp.sh",
+    "demo:mint-token": "bash scripts/mint-demo-token.sh",
+    "smoke": "bash scripts/smoke-test.sh",
+    "wechat-cli:smoke": "bash scripts/wechat-cli-smoke.sh",
+    "collector:once": "cd apps/server && .venv/bin/python -m collector.main --once",
+    "analyzer:once": "cd apps/server && .venv/bin/python -m analyzer.main --once",
+    "analyzer:purge": "cd apps/server && .venv/bin/python -m analyzer.purge_bad_lines",
+    "analyzer:reparse": "bash scripts/reparse-recent.sh",
+    "pipeline:once": "bash scripts/pipeline-once.sh",
+    "pipeline:daemon": "bash scripts/pipeline-daemon.sh"
   }
 }

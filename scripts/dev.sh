@@ -22,12 +22,15 @@ echo ""
 
 if api_up; then
   echo "[api] 已在 :${API_PORT} 运行，跳过启动"
+  echo "[api] 后端错误日志: ${ROOT}/logs/server-dev.log  （或单独开终端: npm run server:dev）"
 else
   echo "[api] 准备数据库..."
   npm run docker:up
   npm run server:migrate >/dev/null
   echo "[api] 启动 uvicorn :${API_PORT}..."
-  npm run server:dev &
+  mkdir -p "$ROOT/logs"
+  echo "[api] 日志: $ROOT/logs/server-dev.log"
+  npm run server:dev >>"$ROOT/logs/server-dev.log" 2>&1 &
   for _ in $(seq 1 60); do
     if api_up; then
       echo "[api] 就绪"

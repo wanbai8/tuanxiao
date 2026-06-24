@@ -62,9 +62,10 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { fetchRecentBroadcasts } from '@/api/broadcast'
 import { cancelSubscription, fetchSubscriptions } from '@/api/subscription'
+import { toastApiError } from '@/utils/api-helpers'
 import type { BroadcastRecord, Subscription } from '@/types/business'
 import { formatDateTime } from '@/utils/date'
 
@@ -74,14 +75,27 @@ const broadcasts = ref<BroadcastRecord[]>([])
 
 onShow(() => loadData())
 
-async function loadData() {
-  loading.value = true
+onPullDownRefresh(async () => {
   try {
-    const [subs, bc] = await Promise.all([fetchSubscriptions(), fetchRecentBroadcasts(3)])
+    await loadData({ sync: true, silent: true })
+  } finally {
+    uni.stopPullDownRefresh()
+  }
+})
+
+async function loadData(options?: { sync?: boolean; silent?: boolean }) {
+  if (!options?.silent) loading.value = true
+  try {
+    const [subs, bc] = await Promise.all([
+      fetchSubscriptions(options?.sync),
+      fetchRecentBroadcasts(3),
+    ])
     subscriptions.value = subs
     broadcasts.value = bc
+  } catch (e) {
+    toastApiError(e, '加载失败')
   } finally {
-    loading.value = false
+    if (!options?.silent) loading.value = false
   }
 }
 

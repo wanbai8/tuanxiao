@@ -70,6 +70,7 @@
 import { ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { ApiError } from '@/api/http'
+import { getWxLoginCode } from '@/api/auth'
 import { useUserStore } from '@/stores/user'
 
 const userStore = useUserStore()
@@ -78,9 +79,22 @@ const agreed = ref(false)
 const showAgreementModal = ref(false)
 const statusBarHeight = ref(20)
 
-onLoad(() => {
+onLoad(async () => {
   const sys = uni.getSystemInfoSync()
   statusBarHeight.value = sys.statusBarHeight || 20
+
+  if (userStore.isLoggedIn && userStore.user) {
+    userStore.routeAfterLogin(userStore.user)
+    return
+  }
+  if (userStore.isRegistered) {
+    loading.value = true
+    const user = await userStore.silentLogin()
+    loading.value = false
+    if (user) {
+      userStore.routeAfterLogin(user)
+    }
+  }
 })
 
 function toggleAgree() {
@@ -118,17 +132,8 @@ async function doWxLogin() {
   if (loading.value) return
   loading.value = true
   try {
-    const loginRes = await new Promise<UniApp.LoginRes>((resolve, reject) => {
-      uni.login({
-        provider: 'weixin',
-        success: resolve,
-        fail: reject,
-      })
-    })
-    if (!loginRes.code) {
-      throw new ApiError('未获取到微信登录凭证')
-    }
-    const user = await userStore.loginWithCode(loginRes.code)
+    const code = await getWxLoginCode()
+    const user = await userStore.loginWithCode(code)
     userStore.routeAfterLogin(user)
   } catch (e) {
     const msg = e instanceof ApiError ? e.message : '登录失败，请重试'

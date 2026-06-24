@@ -1,13 +1,14 @@
 from __future__ import annotations
 
-import httpx
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from shared.config import get_settings
+from shared.integrations.http_client import async_client
 from shared.models.user import User, UserRole, UserStatus
 from shared.services.settings_service import SettingsService
+from shared.services.trial_service import trial_ends_at_for_new_user
 
 
 WECHAT_CODE2SESSION = "https://api.weixin.qq.com/sns/jscode2session"
@@ -21,12 +22,14 @@ class WxAuthService:
         openid, unionid = await self._resolve_openid(code)
         user = self.db.execute(select(User).where(User.openid == openid)).scalar_one_or_none()
         if user is None:
+            role = self._resolve_role(openid)
             user = User(
                 openid=openid,
                 unionid=unionid or None,
                 nickname=self._default_nickname(openid),
-                role=self._resolve_role(openid),
-                status=self._resolve_status(openid),
+                role=role,
+                status=UserStatus.ACTIVE,
+                trial_ends_at=trial_ends_at_for_new_user(self.db, role=role),
             )
             self.db.add(user)
             self.db.commit()
@@ -56,7 +59,7 @@ class WxAuthService:
         )
 
     async def _wechat_code2session(self, app_id: str, app_secret: str, code: str) -> tuple[str, str]:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with async_client(timeout=10.0) as client:
             resp = await client.get(
                 WECHAT_CODE2SESSION,
                 params={
@@ -91,11 +94,3 @@ class WxAuthService:
         if openid in self._super_admin_openids():
             return UserRole.SUPER_ADMIN
         return UserRole.LEADER
-
-    def _resolve_status(self, openid: str) -> str:
-        if openid in self._super_admin_openids():
-            return UserStatus.ACTIVE
-        # 开发环境首个 dev 用户自动通过，便于联调
-        if openid.startswith("dev_") and not get_settings().is_production:
-            return UserStatus.ACTIVE
-        return UserStatus.PENDING

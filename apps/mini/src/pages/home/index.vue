@@ -22,7 +22,7 @@
         <text class="metric-num" :class="{ danger: summary.pending_review > 0 }">
           {{ summary.pending_review }}
         </text>
-        <text class="metric-label">待复核</text>
+        <text class="metric-label">待标记</text>
         <view v-if="summary.pending_review > 0" class="metric-badge" />
       </view>
     </view>
@@ -80,8 +80,9 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { fetchHomeSummary, fetchSubscriptions } from '@/api/subscription'
+import { toastApiError } from '@/utils/api-helpers'
 import { useStatsFilterStore } from '@/stores/stats-filter'
 import { useUserStore } from '@/stores/user'
 import type { Subscription } from '@/types/business'
@@ -135,14 +136,27 @@ onShow(() => {
   loadData()
 })
 
-async function loadData() {
-  loading.value = true
+onPullDownRefresh(async () => {
   try {
-    const [subs, sum] = await Promise.all([fetchSubscriptions(), fetchHomeSummary()])
+    await loadData({ sync: true, silent: true })
+  } finally {
+    uni.stopPullDownRefresh()
+  }
+})
+
+async function loadData(options?: { sync?: boolean; silent?: boolean }) {
+  if (!options?.silent) loading.value = true
+  try {
+    const [subs, sum] = await Promise.all([
+      fetchSubscriptions(options?.sync),
+      fetchHomeSummary(),
+    ])
     subscriptions.value = subs
     summary.value = sum
+  } catch (e) {
+    toastApiError(e, '加载失败')
   } finally {
-    loading.value = false
+    if (!options?.silent) loading.value = false
   }
 }
 

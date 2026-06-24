@@ -1,9 +1,4 @@
-import { MOCK_SUBSCRIPTIONS } from './mock-data'
-import {
-  MOCK_ORDER_LINES,
-  getStatsStale,
-  setStatsStale,
-} from './mock-orders'
+import { request } from './http'
 import type { ExportPreview, OrderLine, OrderLineInput, OrderListResult } from '@/types/business'
 
 export interface FetchOrdersParams {
@@ -11,129 +6,122 @@ export interface FetchOrdersParams {
   from: string
   to: string
   product?: string
+  sync?: boolean
+}
+
+function qs(params: Record<string, string | number | boolean | undefined>) {
+  const parts = Object.entries(params)
+    .filter(([, v]) => v !== undefined && v !== '')
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
+  return parts.length ? `?${parts.join('&')}` : ''
 }
 
 export async function fetchOrderLines(params: FetchOrdersParams): Promise<OrderListResult> {
-  await delay(150)
-  let items = MOCK_ORDER_LINES.filter((line) => {
-    if (params.chat_ids.length && !params.chat_ids.includes(line.chat_id)) return false
-    if (params.product && line.product_name !== params.product) return false
-    const day = line.message_at.slice(0, 10)
-    if (day < params.from || day > params.to) return false
-    return true
-  })
-  if (!items.length && !params.product) {
-    items = MOCK_ORDER_LINES.filter((line) => {
-      if (params.chat_ids.length && !params.chat_ids.includes(line.chat_id)) return false
-      return true
-    })
-  }
-  items = items.sort((a, b) => b.message_at.localeCompare(a.message_at))
-  const baseForProducts = MOCK_ORDER_LINES.filter((line) => {
-    if (params.chat_ids.length && !params.chat_ids.includes(line.chat_id)) return false
-    const day = line.message_at.slice(0, 10)
-    if (day < params.from || day > params.to) return false
-    return true
-  })
-  return {
-    items,
-    total: items.length,
-    stats_stale: getStatsStale(),
-    products: getProductOptions(baseForProducts.length ? baseForProducts : MOCK_ORDER_LINES).filter(
-      (p) => p !== '全部商品',
-    ),
-  }
+  const doSync = params.sync !== false
+  return request<OrderListResult>(
+    `/api/v1/stats/orders${qs({
+      chat_ids: params.chat_ids.join(','),
+      from: params.from,
+      to: params.to,
+      product: params.product,
+      sync: doSync ? '1' : '0',
+    })}`,
+    { auth: true, timeout: doSync ? 180_000 : 60_000 },
+  )
 }
 
 export async function deleteOrderLine(id: string): Promise<void> {
-  await delay(120)
-  const idx = MOCK_ORDER_LINES.findIndex((l) => l.id === id)
-  if (idx >= 0) MOCK_ORDER_LINES.splice(idx, 1)
-  setStatsStale(true)
+  await request(`/api/v1/order-lines/${id}`, { method: 'DELETE', auth: true })
 }
 
-export async function regenerateStats(_params: FetchOrdersParams): Promise<void> {
-  await delay(300)
-  setStatsStale(false)
+export async function regenerateStats(params: FetchOrdersParams): Promise<void> {
+  await request(
+    `/api/v1/stats/regenerate${qs({
+      chat_ids: params.chat_ids.join(','),
+      from: params.from,
+      to: params.to,
+    })}`,
+    { method: 'POST', auth: true },
+  )
 }
 
-export function getProductOptions(lines: OrderLine[]) {
-  const set = new Set(lines.map((l) => l.product_name))
-  return ['全部商品', ...Array.from(set)]
-}
-
-export const PRODUCT_OPTIONS = ['冬瓜回饼', '鸡蛋糕', '土鸡蛋', '红薯粉', '腊肉']
+export const PRODUCT_OPTIONS: string[] = []
 
 export async function getOrderLine(id: string): Promise<OrderLine | null> {
-  await delay(50)
-  return MOCK_ORDER_LINES.find((l) => l.id === id) || null
+  try {
+    return await request<OrderLine>(`/api/v1/order-lines/${id}`, { auth: true })
+  } catch {
+    return null
+  }
 }
 
 export async function saveOrderLine(
   input: OrderLineInput,
   id?: string,
 ): Promise<OrderLine> {
-  await delay(200)
-  const sub = MOCK_SUBSCRIPTIONS.find((s) => s.chat_id === input.chat_id)
-  const chatName = sub?.name || '未知群聊'
-
   if (id) {
-    const idx = MOCK_ORDER_LINES.findIndex((l) => l.id === id)
-    if (idx >= 0) {
-      MOCK_ORDER_LINES[idx] = {
-        ...MOCK_ORDER_LINES[idx],
+    return request<OrderLine>(`/api/v1/order-lines/${id}`, {
+      method: 'PATCH',
+      auth: true,
+      data: {
         chat_id: input.chat_id,
-        chat_name: chatName,
         buyer_nickname: input.buyer_nickname,
         product_name: input.product_name,
         quantity: input.quantity,
         unit: input.unit,
-        raw_text: input.remark || MOCK_ORDER_LINES[idx].raw_text,
-        is_manual: true,
-      }
-      setStatsStale(true)
-      return MOCK_ORDER_LINES[idx]
-    }
+        remark: input.remark,
+      },
+    })
   }
-
-  const line: OrderLine = {
-    id: `ol-${Date.now()}`,
-    chat_id: input.chat_id,
-    chat_name: chatName,
-    buyer_nickname: input.buyer_nickname,
-    product_name: input.product_name,
-    quantity: input.quantity,
-    unit: input.unit,
-    raw_text: input.remark || '人工补录',
-    confidence: 'high',
-    message_at: new Date().toISOString(),
-    is_manual: true,
-  }
-  MOCK_ORDER_LINES.unshift(line)
-  setStatsStale(true)
-  return line
+  return request<OrderLine>('/api/v1/order-lines', {
+    method: 'POST',
+    auth: true,
+    data: {
+      chat_id: input.chat_id,
+      buyer_nickname: input.buyer_nickname,
+      product_name: input.product_name,
+      quantity: input.quantity,
+      unit: input.unit,
+      remark: input.remark,
+    },
+  })
 }
 
 export async function fetchExportPreview(params: FetchOrdersParams): Promise<ExportPreview> {
-  await delay(100)
-  const res = await fetchOrderLines({ ...params, product: undefined })
+  const res = await request<{ group_count: number; from: string; to: string; estimated_rows: number }>(
+    `/api/v1/stats/export/preview${qs({
+      chat_ids: params.chat_ids.join(','),
+      from: params.from,
+      to: params.to,
+    })}`,
+    { auth: true },
+  )
   return {
-    group_count: params.chat_ids.length || 3,
-    from: params.from,
-    to: params.to,
-    estimated_rows: res.total,
+    group_count: res.group_count,
+    from: res.from,
+    to: res.to,
+    estimated_rows: res.estimated_rows,
   }
 }
 
-export async function exportReport(_params: {
+export async function exportReport(params: {
   format: 'xlsx' | 'csv'
   include_summary: boolean
   include_detail: boolean
+  chat_ids: string[]
+  from: string
+  to: string
 }): Promise<string> {
-  await delay(800)
-  return 'https://example.com/export/tuanxiao-report.xlsx'
-}
-
-function delay(ms: number) {
-  return new Promise((r) => setTimeout(r, ms))
+  const res = await request<{ download_url: string }>(
+    `/api/v1/stats/export${qs({
+      format: params.format,
+      chat_ids: params.chat_ids.join(','),
+      from: params.from,
+      to: params.to,
+      include_summary: params.include_summary,
+      include_detail: params.include_detail,
+    })}`,
+    { method: 'POST', auth: true },
+  )
+  return res.download_url
 }

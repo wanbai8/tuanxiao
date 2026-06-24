@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import PageHeader from '@/components/PageHeader.vue'
 import { dashboardApi } from '@/api'
@@ -25,6 +25,17 @@ const cards = [
   { key: 'pending_reviews', label: '待复核消息', path: '/analyze/review', color: '#e6a23c' },
   { key: 'subscribed_chats', label: '已订阅群', path: '/chats', color: '#409eff' },
 ] as const
+
+const parseMetrics = computed(() => {
+  if (!data.value) return null
+  return [
+    { label: '订单行总数', value: data.value.order_lines_total },
+    { label: '规则自动通过', value: `${data.value.rule_auto_ok}（${data.value.rule_auto_ok_pct}%）` },
+    { label: 'LLM 待复核', value: `${data.value.llm_pending}（${data.value.llm_pending_pct}%）` },
+    { label: '未知产品待复核', value: data.value.unknown_product_pending },
+    { label: '产品库 SKU 数', value: data.value.catalog_products },
+  ]
+})
 </script>
 
 <template>
@@ -38,6 +49,14 @@ const cards = [
         </el-card>
       </el-col>
     </el-row>
+    <el-card v-if="parseMetrics" class="mt" shadow="never">
+      <template #header>解析可信指标</template>
+      <el-descriptions :column="3" border>
+        <el-descriptions-item v-for="m in parseMetrics" :key="m.label" :label="m.label">
+          {{ m.value }}
+        </el-descriptions-item>
+      </el-descriptions>
+    </el-card>
     <el-card class="mt" shadow="never">
       <template #header>系统状态</template>
       <el-descriptions :column="2" border>

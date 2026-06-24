@@ -5,7 +5,24 @@ from sqlalchemy import engine_from_config, pool
 
 from shared.config import get_settings
 from shared.db.base import Base
-from shared.models import SystemSetting, User  # noqa: F401
+from shared.models import (  # noqa: F401
+    BroadcastJob,
+    Campaign,
+    Chat,
+    ChatSubscription,
+    Message,
+    OrderLine,
+    OrderLineAudit,
+    CatalogListing,
+    ParserRule,
+    Product,
+    ProductAlias,
+    ProductCatalog,
+    StatSnapshot,
+    SyncCursor,
+    SystemSetting,
+    User,
+)
 
 config = context.config
 if config.config_file_name is not None:

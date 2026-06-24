@@ -26,6 +26,7 @@ const menus = [
   { path: '/chats', title: '群列表', icon: ChatDotRound },
   { path: '/chats/subscriptions', title: '订阅总览', icon: ChatDotRound },
   { path: '/analyze/review', title: '解析复核', icon: DocumentChecked },
+  { path: '/catalog/products', title: '产品库', icon: DocumentChecked },
   { path: '/analyze/replay', title: '重跑解析', icon: DocumentChecked },
   { path: '/broadcasts', title: '群发审计', icon: Promotion },
   { path: '/system/settings', title: '系统配置', icon: Setting },
@@ -42,7 +43,14 @@ function logout() {
   <el-container class="layout">
     <el-aside width="220px" class="aside">
       <div class="brand">团效助手</div>
-      <el-menu :default-active="active" router class="menu">
+      <el-menu
+        :default-active="active"
+        router
+        class="menu"
+        background-color="transparent"
+        text-color="rgba(255, 255, 255, 0.72)"
+        active-text-color="#ffffff"
+      >
         <el-menu-item v-for="m in menus" :key="m.path" :index="m.path">
           <el-icon><component :is="m.icon" /></el-icon>
           <span>{{ m.title }}</span>
@@ -52,7 +60,10 @@ function logout() {
     <el-container>
       <el-header class="header">
         <span class="title">{{ (route.meta.title as string) || '管理端' }}</span>
-        <el-button text :icon="SwitchButton" @click="logout">退出</el-button>
+        <div class="header-right">
+          <span v-if="auth.user" class="user">{{ auth.user.nickname || auth.user.id.slice(0, 8) }}</span>
+          <el-button text :icon="SwitchButton" @click="logout">退出</el-button>
+        </div>
       </el-header>
       <el-main class="main">
         <router-view />
@@ -79,13 +90,27 @@ function logout() {
 .menu {
   border-right: none;
   background: transparent;
+  --el-menu-hover-bg-color: rgba(197, 142, 75, 0.18);
+  --el-menu-bg-color: transparent;
+  --el-menu-active-color: #ffffff;
+  --el-menu-text-color: rgba(255, 255, 255, 0.72);
 }
 .menu :deep(.el-menu-item) {
-  color: rgba(255, 255, 255, 0.75);
+  color: rgba(255, 255, 255, 0.72);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.menu :deep(.el-menu-item:hover),
+.menu :deep(.el-menu-item:focus) {
+  color: #fff !important;
+  background-color: rgba(197, 142, 75, 0.18) !important;
 }
 .menu :deep(.el-menu-item.is-active) {
-  color: #fff;
-  background: rgba(197, 142, 75, 0.25);
+  color: #fff !important;
+  background-color: rgba(197, 142, 75, 0.32) !important;
+  border-right: 3px solid var(--tx-gold);
+}
+.menu :deep(.el-menu-item .el-icon) {
+  color: inherit;
 }
 .header {
   display: flex;
@@ -97,6 +122,15 @@ function logout() {
 .title {
   font-size: 16px;
   font-weight: 600;
+}
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.user {
+  font-size: 13px;
+  color: var(--tx-muted);
 }
 .main {
   padding: 20px;

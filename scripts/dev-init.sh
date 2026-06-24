@@ -5,7 +5,7 @@ cd "$ROOT"
 
 if [[ ! -f config/.env ]]; then
   cp config/.env.example config/.env
-  echo "已创建 config/.env，请修改 APP_SECRET / ADMIN_TOKEN / ENCRYPTION_KEY"
+  echo "已创建 config/.env，请修改 APP_SECRET / ADMIN_USERNAME / ADMIN_PASSWORD"
 fi
 
 UV="${UV:-$HOME/.local/bin/uv}"
@@ -15,8 +15,7 @@ echo ">>> Python 虚拟环境..."
 if [[ ! -d "$SERVER/.venv" ]]; then
   "$UV" venv --python 3.12 "$SERVER/.venv"
 fi
-env -u ALL_PROXY -u all_proxy -u HTTP_PROXY -u http_proxy -u HTTPS_PROXY -u https_proxy \
-  NO_PROXY='*' "$UV" pip install --python "$SERVER/.venv/bin/python" -e "$SERVER[dev]"
+  "$UV" pip install --python "$SERVER/.venv/bin/python" -e "$SERVER[dev]"
 
 if command -v docker &>/dev/null && docker info &>/dev/null 2>&1; then
   echo ">>> 启动 Postgres + Redis..."
@@ -40,7 +39,11 @@ echo ""
 echo ">>> 启动 API:"
 echo "    cd apps/server && .venv/bin/uvicorn api.main:app --reload --port 8088"
 echo ""
-echo ">>> 配置 API（需请求头 X-Admin-Token）:"
+echo ">>> 管理端登录:"
+echo "    POST http://127.0.0.1:8088/api/v1/admin/auth/login"
+echo "    账号见 config/.env ADMIN_USERNAME / ADMIN_PASSWORD"
+echo ""
+echo ">>> 配置 API（需 Bearer JWT）:"
 echo "    GET  http://127.0.0.1:8088/api/v1/admin/settings/schema"
 echo "    GET  http://127.0.0.1:8088/api/v1/admin/settings"
 echo "    PUT  http://127.0.0.1:8088/api/v1/admin/settings/wechat_mini"

@@ -1,36 +1,37 @@
 <template>
   <view class="page">
     <view v-if="rejected" class="reject-banner">
-      <text>审核未通过，请修改后重新提交</text>
+      <text>账号已停用，请联系管理员</text>
     </view>
 
     <view class="status-card card">
-      <view class="status-icon">⏳</view>
+      <view class="status-icon">{{ trialExpired ? '⏰' : '⏳' }}</view>
       <text class="status-title">{{ statusTitle }}</text>
       <text class="status-desc">{{ statusDesc }}</text>
     </view>
 
-    <view class="form card">
+    <view v-if="!trialExpired" class="form card">
       <text class="field-label">手机号（选填）</text>
       <input
         v-model="phone"
         class="field-input"
         type="number"
         maxlength="11"
-        placeholder="方便管理员联系您"
+        placeholder="方便我们联系您续费或开通"
       />
       <button class="submit-btn btn-primary" :loading="submitting" @tap="handleSubmit">
-        {{ rejected ? '重新提交' : '提交联系方式' }}
+        保存联系方式
       </button>
     </view>
 
-    <text class="contact-link" @tap="contactAdmin">联系管理员</text>
+    <text class="contact-link" @tap="contactAdmin">联系管理员开通</text>
   </view>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
+import { fetchMe } from '@/api/auth'
 import { request } from '@/api/http'
 import { useUserStore } from '@/stores/user'
 
@@ -39,19 +40,31 @@ const phone = ref('')
 const submitting = ref(false)
 
 const rejected = computed(() => userStore.user?.status === 'rejected')
+const trialExpired = computed(() => userStore.isTrialExpired)
 
 const statusTitle = computed(() => {
-  if (rejected.value) return '审核未通过'
-  return '账号审核中'
+  if (rejected.value) return '账号不可用'
+  if (trialExpired.value) return '免费试用已结束'
+  return '账号不可用'
 })
 
 const statusDesc = computed(() => {
-  if (rejected.value) return '请核对信息后重新提交，或联系管理员'
-  return '审核通过后可订阅群聊、查看统计与导出报表'
+  if (rejected.value) return '如有疑问请联系管理员'
+  if (trialExpired.value) return '7 天免费试用已到期，续费后可继续使用订阅、统计与群发功能'
+  return '请重新登录或联系管理员'
 })
 
-onShow(() => {
+onShow(async () => {
   phone.value = userStore.user?.phone || ''
+  try {
+    const user = await fetchMe()
+    userStore.persist(userStore.token, user)
+    if (userStore.canUseApp) {
+      uni.switchTab({ url: '/pages/home/index' })
+    }
+  } catch {
+    /* ignore */
+  }
 })
 
 async function handleSubmit() {
@@ -62,16 +75,16 @@ async function handleSubmit() {
       auth: true,
       data: { phone: phone.value },
     })
-    uni.showToast({ title: '已提交', icon: 'success' })
+    uni.showToast({ title: '已保存', icon: 'success' })
   } catch {
-    uni.showToast({ title: '已记录联系方式（演示）', icon: 'none' })
+    uni.showToast({ title: '保存失败', icon: 'none' })
   } finally {
     submitting.value = false
   }
 }
 
 function contactAdmin() {
-  uni.showToast({ title: '请联系系统管理员', icon: 'none' })
+  uni.showToast({ title: '请联系系统管理员续费', icon: 'none' })
 }
 </script>
 

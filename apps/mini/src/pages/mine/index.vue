@@ -33,13 +33,6 @@
         <text class="menu-label">使用说明</text>
         <text class="menu-arrow">›</text>
       </view>
-      <view v-if="isAdmin" class="menu-item tap" @tap="goReview">
-        <text class="menu-label">用户审核</text>
-        <view class="menu-right">
-          <view v-if="pendingCount > 0" class="badge">{{ pendingCount }}</view>
-          <text class="menu-arrow">›</text>
-        </view>
-      </view>
       <view class="menu-item tap" @tap="showAbout">
         <text class="menu-label">关于团效助手</text>
         <text class="menu-arrow">›</text>
@@ -57,12 +50,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
+import { fetchMe } from '@/api/auth'
 import { API_BASE_URL } from '@/config'
 import { useUserStore } from '@/stores/user'
+import { goLogin } from '@/utils/auth-guard'
 
 const userStore = useUserStore()
 const healthOk = ref(true)
-const pendingCount = ref(2)
 
 const displayName = computed(() => userStore.user?.nickname?.trim() || '团长')
 const avatarUrl = computed(
@@ -72,30 +66,38 @@ const avatarUrl = computed(
 )
 const roleLabel = computed(() => {
   const role = userStore.user?.role
-  if (role === 'admin' || role === 'super_admin') return '超管'
   if (role === 'partner') return '合伙人'
   return '团长'
 })
-const isAdmin = computed(() => {
-  const role = userStore.user?.role
-  return role === 'admin' || role === 'super_admin'
-})
 const statusClass = computed(() => {
-  const s = userStore.user?.status
-  if (s === 'active') return 'ok'
-  if (s === 'rejected') return 'fail'
+  if (userStore.isTrialExpired) return 'fail'
+  if (userStore.user?.status === 'active') return 'ok'
   return 'pending'
 })
 const statusText = computed(() => {
-  const s = userStore.user?.status
-  if (s === 'active') return '审核已通过'
-  if (s === 'rejected') return '审核未通过'
-  return '审核中'
+  const user = userStore.user
+  if (!user) return ''
+  if (user.status !== 'active') return '账号不可用'
+  if (user.trial_active === false) return '试用已结束'
+  if (user.trial_days_remaining == null) return '已开通'
+  if (user.trial_days_remaining === 0) return '试用今日到期'
+  return `免费试用剩余 ${user.trial_days_remaining} 天`
 })
 
 onShow(() => {
   checkHealth()
+  refreshProfile()
 })
+
+async function refreshProfile() {
+  if (!userStore.token) return
+  try {
+    const user = await fetchMe()
+    userStore.persist(userStore.token, user)
+  } catch {
+    /* ignore */
+  }
+}
 
 function checkHealth() {
   uni.request({
@@ -122,10 +124,6 @@ function goGuide() {
   uni.navigateTo({ url: '/pages/mine/guide' })
 }
 
-function goReview() {
-  uni.navigateTo({ url: '/pages/mine/review' })
-}
-
 function handleLogout() {
   uni.showModal({
     title: '退出登录',
@@ -133,7 +131,7 @@ function handleLogout() {
     success: (res) => {
       if (!res.confirm) return
       userStore.clear()
-      uni.redirectTo({ url: '/pages/auth/login' })
+      goLogin()
     },
   })
 }

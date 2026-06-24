@@ -14,6 +14,16 @@
 
     <view v-if="loading" class="state"><text class="text-secondary">搜索中…</text></view>
 
+    <view v-else-if="!keyword.trim()" class="state empty-hint">
+      <text class="empty-title">输入群名称搜索</text>
+      <text class="empty-desc">输入关键字（如「云门苑」）后匹配可订阅的群聊，默认不加载全部</text>
+    </view>
+
+    <view v-else-if="!chats.length" class="state empty-hint">
+      <text class="empty-title">未找到匹配的群</text>
+      <text class="empty-desc">请换个关键词，或确认该群在最近微信会话中</text>
+    </view>
+
     <view v-else class="list">
       <view
         v-for="item in chats"
@@ -59,30 +69,45 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { createSubscriptions, searchAvailableChats } from '@/api/subscription'
+import { toastApiError } from '@/utils/api-helpers'
 import type { AvailableChat } from '@/types/business'
 
 const keyword = ref('')
-const loading = ref(true)
+const loading = ref(false)
 const submitting = ref(false)
 const chats = ref<AvailableChat[]>([])
 const selectedIds = ref<string[]>([])
 const backfillDays = ref(7)
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 
-loadChats()
-
 async function loadChats() {
+  const q = keyword.value.trim()
+  if (!q) {
+    chats.value = []
+    loading.value = false
+    return
+  }
   loading.value = true
   try {
-    chats.value = await searchAvailableChats(keyword.value)
+    chats.value = await searchAvailableChats(q)
+  } catch (e) {
+    toastApiError(e, '搜索失败')
+    chats.value = []
   } finally {
     loading.value = false
   }
 }
 
 function onSearchInput() {
+  const q = keyword.value.trim()
+  if (!q) {
+    if (searchTimer) clearTimeout(searchTimer)
+    chats.value = []
+    loading.value = false
+    return
+  }
   if (searchTimer) clearTimeout(searchTimer)
-  searchTimer = setTimeout(loadChats, 300)
+  searchTimer = setTimeout(loadChats, 400)
 }
 
 function isSelected(item: AvailableChat) {
@@ -146,8 +171,26 @@ async function handleSubmit() {
 }
 
 .state {
-  padding: 80rpx;
+  padding: 80rpx 40rpx;
   text-align: center;
+}
+
+.empty-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.empty-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: $color-text;
+}
+
+.empty-desc {
+  font-size: 26rpx;
+  color: $color-text-secondary;
+  line-height: 1.5;
 }
 
 .list {

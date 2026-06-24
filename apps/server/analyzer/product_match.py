@@ -1,0 +1,116 @@
+"""产品库匹配：群聊品名 → 标准 catalog。"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+from decimal import Decimal
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from analyzer.trust import REVIEW_AUTO_OK, REVIEW_PENDING
+from shared.models.product_catalog import ProductAlias, ProductCatalog
+from shared.models.parser_rule import ParserRule
+
+
+@dataclass(frozen=True)
+class ProductMatchResult:
+    catalog_id: uuid.UUID
+    canonical_name: str
+    unit: str
+    unit_price: Decimal
+    match_note: str
+    review_status: str | None = None
+
+
+def match_product(db: Session, user_id: uuid.UUID, raw_name: str) -> ProductMatchResult | None:
+    name = (raw_name or "").strip()
+    if not name or not user_id:
+        return None
+
+    rules = db.execute(
+        select(ParserRule)
+        .where(
+            ParserRule.user_id == user_id,
+            ParserRule.enabled.is_(True),
+            ParserRule.rule_type == "alias",
+            ParserRule.pattern == name,
+        )
+        .order_by(ParserRule.priority.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    if rules and rules.catalog_id:
+        cat = db.get(ProductCatalog, rules.catalog_id)
+        if cat and cat.enabled:
+            return ProductMatchResult(
+                catalog_id=cat.id,
+                canonical_name=cat.canonical_name,
+                unit=cat.unit,
+                unit_price=cat.unit_price,
+                match_note=f"parser_rule:{name}",
+                review_status=REVIEW_AUTO_OK,
+            )
+
+    alias_row = db.execute(
+        select(ProductAlias, ProductCatalog)
+        .join(ProductCatalog, ProductCatalog.id == ProductAlias.catalog_id)
+        .where(
+            ProductAlias.user_id == user_id,
+            ProductAlias.alias == name,
+            ProductCatalog.enabled.is_(True),
+        )
+        .limit(1)
+    ).first()
+    if alias_row:
+        alias, cat = alias_row
+        return ProductMatchResult(
+            catalog_id=cat.id,
+            canonical_name=cat.canonical_name,
+            unit=cat.unit,
+            unit_price=cat.unit_price,
+            match_note=f"alias:{alias.alias}",
+            review_status=REVIEW_AUTO_OK,
+        )
+
+    cat = db.execute(
+        select(ProductCatalog).where(
+            ProductCatalog.user_id == user_id,
+            ProductCatalog.enabled.is_(True),
+            ProductCatalog.canonical_name == name,
+        ).limit(1)
+    ).scalar_one_or_none()
+    if cat:
+        return ProductMatchResult(
+            catalog_id=cat.id,
+            canonical_name=cat.canonical_name,
+            unit=cat.unit,
+            unit_price=cat.unit_price,
+            match_note="canonical_exact",
+            review_status=REVIEW_AUTO_OK,
+        )
+
+    fuzzy = db.execute(
+        select(ProductCatalog).where(
+            ProductCatalog.user_id == user_id,
+            ProductCatalog.enabled.is_(True),
+        )
+    ).scalars()
+    for row in fuzzy:
+        if name in row.canonical_name or row.canonical_name in name:
+            return ProductMatchResult(
+                catalog_id=row.id,
+                canonical_name=row.canonical_name,
+                unit=row.unit,
+                unit_price=row.unit_price,
+                match_note=f"fuzzy:{name}",
+                review_status=REVIEW_PENDING,
+            )
+    return None
+
+
+def apply_match_to_draft(db: Session, user_id: uuid.UUID, raw_name: str) -> ProductMatchResult | None:
+    try:
+        return match_product(db, user_id, raw_name)
+    except Exception:
+        return None

@@ -20,6 +20,10 @@ dependencies = [
     "pyyaml>=6.0.2",
     "httpx>=0.28.0",
     "PyJWT>=2.10.0",
+    "openpyxl>=3.1.0",
+    "python-multipart>=0.0.9",
+    "redis>=5.0.0",
+    "cursor-sdk>=0.1.0",
 ]
 
 [project.optional-dependencies]
@@ -30,7 +34,7 @@ dev = [
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["api*", "shared*"]
+include = ["api*", "shared*", "analyzer*", "collector*"]
 
 [tool.setuptools.package-dir]
 "" = "."

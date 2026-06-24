@@ -100,12 +100,18 @@ SETTING_GROUPS: tuple[SettingGroupDef, ...] = (
                 label="JWT 有效期（小时）",
                 default="168",
             ),
+            SettingFieldDef(
+                key="trial_days",
+                label="新用户试用天数",
+                description="团长首次注册后的免费试用时长",
+                default="7",
+            ),
         ),
     ),
     SettingGroupDef(
         group="ollama",
-        label="本地大模型",
-        description="Ollama 服务地址与默认模型",
+        label="本地大模型（Ollama）",
+        description="可选；若已使用 Cursor Agent 解析可留空",
         fields=(
             SettingFieldDef(
                 key="base_url",
@@ -117,6 +123,31 @@ SETTING_GROUPS: tuple[SettingGroupDef, ...] = (
                 key="model",
                 label="默认模型",
                 default="qwen2.5:7b-instruct",
+            ),
+        ),
+    ),
+    SettingGroupDef(
+        group="cursor_agent",
+        label="Cursor Agent 解析",
+        description="Local + Agent.prompt；API Key 放 config/.env 的 CURSOR_API_KEY",
+        fields=(
+            SettingFieldDef(
+                key="enabled",
+                label="启用 Cursor 解析",
+                default="true",
+                field_type="boolean",
+            ),
+            SettingFieldDef(
+                key="model",
+                label="模型 ID",
+                description="如 composer-2.5；可用 Cursor.models.list() 查看",
+                default="composer-2.5",
+            ),
+            SettingFieldDef(
+                key="workspace_path",
+                label="工作目录",
+                description="留空则使用项目根目录（tuanxiao/）",
+                default="",
             ),
         ),
     ),

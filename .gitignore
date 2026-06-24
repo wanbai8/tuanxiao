@@ -4,10 +4,12 @@ __pycache__/
 .venv/
 *.egg-info/
 .pytest_cache/
+apps/server/data/
 
 # Config secrets
 config/.env
 config/settings.local.yaml
+config/*.key
 
 # IDE
 .idea/
@@ -24,3 +26,4 @@ unpackage/
 
 # OS
 .DS_Store
+logs/

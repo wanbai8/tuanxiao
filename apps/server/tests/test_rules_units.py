@@ -1,0 +1,50 @@
+"""规则解析单元测试。"""
+
+from analyzer.rules import is_rules_incomplete, looks_like_order, parse_order_text
+from analyzer.syntax import normalize_units
+
+
+def test_normalize_kg():
+    assert normalize_units("紫洋芋5kg") == "紫洋芋5公斤"
+    assert normalize_units("紫洋芋1KG") == "紫洋芋1公斤"
+
+
+def test_parse_kg_orders():
+    for raw, qty, unit in [
+        ("紫洋芋5kg", 5, "公斤"),
+        ("紫洋芋1kg", 1, "公斤"),
+        ("紫洋芋3斤", 3, "斤"),
+        ("紫洋芋2公斤", 2, "公斤"),
+    ]:
+        assert looks_like_order(raw), raw
+        drafts = parse_order_text(raw, "买家")
+        assert len(drafts) == 1, raw
+        assert drafts[0].product_name == "紫洋芋"
+        assert drafts[0].quantity == qty
+        assert drafts[0].unit == unit
+
+
+def test_kg_order_hint():
+    """修复前：ORDER_HINT 不匹配 5kg，但 looks_like 为真、parse 为空。"""
+    assert parse_order_text("紫洋芋5kg", "x"), "kg 必须能解析出订单行"
+
+
+def test_parse_space_separated_multi_item():
+    raw = "芒果2斤 菠萝饭两个"
+    drafts = parse_order_text(raw, "x")
+    assert len(drafts) == 2
+    by_name = {d.product_name: d for d in drafts}
+    assert by_name["芒果"].quantity == 2
+    assert by_name["芒果"].unit == "斤"
+    assert by_name["菠萝饭"].quantity == 2
+    assert by_name["菠萝饭"].unit == "个"
+    assert not is_rules_incomplete(raw, drafts)
+    raw = "@小丸子 给我二两肥肠，一瓶木瓜炖奶"
+    drafts = parse_order_text(raw, "小丸子")
+    assert len(drafts) == 2
+    by_name = {d.product_name: d for d in drafts}
+    assert by_name["肥肠"].quantity == 2
+    assert by_name["肥肠"].unit == "两"
+    assert by_name["木瓜炖奶"].quantity == 1
+    assert by_name["木瓜炖奶"].unit == "瓶"
+    assert not is_rules_incomplete(raw, drafts)

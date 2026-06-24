@@ -13,9 +13,7 @@
       </view>
       <view class="field">
         <text class="label required">商品</text>
-        <picker :range="products" :value="productIndex" @change="onProductChange">
-          <view class="picker-value">{{ form.product_name || '请选择' }} ▼</view>
-        </picker>
+        <input v-model="form.product_name" class="input" placeholder="请输入商品名称" />
       </view>
       <view class="field row-field">
         <view class="qty-field">
@@ -51,7 +49,6 @@ import { fetchSubscriptions } from '@/api/subscription'
 import {
   deleteOrderLine,
   getOrderLine,
-  PRODUCT_OPTIONS,
   saveOrderLine,
 } from '@/api/stats'
 import { useStatsFilterStore } from '@/stores/stats-filter'
@@ -62,12 +59,11 @@ const orderId = ref('')
 const isEdit = computed(() => !!orderId.value)
 const saving = ref(false)
 const subscriptions = ref<Subscription[]>([])
-const products = PRODUCT_OPTIONS
 
 const form = reactive({
   chat_id: '',
   buyer_nickname: '',
-  product_name: products[0],
+  product_name: '',
   quantity: 1,
   unit: '盒',
   remark: '',
@@ -79,9 +75,6 @@ const chatIndex = computed(() =>
     0,
     subscriptions.value.findIndex((s) => s.chat_id === form.chat_id),
   ),
-)
-const productIndex = computed(() =>
-  Math.max(0, products.indexOf(form.product_name)),
 )
 
 onLoad(async (query) => {
@@ -109,10 +102,6 @@ onLoad(async (query) => {
 function onChatChange(e: { detail: { value: number } }) {
   const sub = subscriptions.value[e.detail.value]
   if (sub) form.chat_id = sub.chat_id
-}
-
-function onProductChange(e: { detail: { value: number } }) {
-  form.product_name = products[e.detail.value]
 }
 
 function changeQty(delta: number) {

@@ -1,15 +1,15 @@
 from uuid import UUID
 
 import jwt
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from shared.config import get_settings
 from shared.db.session import get_db
-from shared.models.user import User
+from shared.models.user import User, UserRole, UserStatus
 from shared.services.jwt_service import decode_access_token
+from shared.services.trial_service import is_trial_active
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -18,22 +18,7 @@ def get_database(db: Session = Depends(get_db)) -> Session:
     return db
 
 
-def verify_admin_token(x_admin_token: str | None = Header(default=None, alias="X-Admin-Token")) -> None:
-    expected = get_settings().admin_token
-    if not expected or expected == "change-me-admin-token":
-        if get_settings().is_production:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="ADMIN_TOKEN 未配置",
-            )
-    if not x_admin_token or x_admin_token != expected:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="无效的管理员令牌")
-
-
-def get_current_user(
-    db: Session = Depends(get_db),
-    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
-) -> User:
+def _user_from_bearer(db: Session, credentials: HTTPAuthorizationCredentials | None) -> User:
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="未登录")
     try:
@@ -45,4 +30,37 @@ def get_current_user(
     user = db.execute(select(User).where(User.id == user_id)).scalar_one_or_none()
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="用户不存在")
+    return user
+
+
+def get_current_user(
+    db: Session = Depends(get_db),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+) -> User:
+    return _user_from_bearer(db, credentials)
+
+
+def get_current_leader(
+    user: User = Depends(get_current_user),
+) -> User:
+    """小程序团长端：须账号 active 且试用未过期。"""
+    if user.status != UserStatus.ACTIVE:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="账号不可用")
+    if not is_trial_active(user):
+        raise HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            detail="免费试用已结束，请联系管理员续费",
+        )
+    return user
+
+
+def get_current_admin(
+    db: Session = Depends(get_db),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+) -> User:
+    user = _user_from_bearer(db, credentials)
+    if user.role != UserRole.SUPER_ADMIN:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="需要超级管理员权限")
+    if user.status != UserStatus.ACTIVE:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="账号未激活")
     return user

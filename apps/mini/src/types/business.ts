@@ -11,15 +11,30 @@ export interface StatsSummaryRow {
   chat_name: string
   product: string
   spec: string
+  unit: string
   unit_price: number
   quantity: number
   buyer_count: number
   amount: number
 }
 
+export interface StatsSyncMeta {
+  ran_collect: boolean
+  skipped_recent: boolean
+  ran_analyze: boolean
+  messages_inserted: number
+  messages_fetched: number
+  parsed: number
+  order_lines: number
+  pending_remaining: number
+  errors: string[]
+}
+
 export interface StatsSummary {
   rows: StatsSummaryRow[]
   total_amount: number
+  pending_review_count?: number
+  sync?: StatsSyncMeta | null
 }
 
 export interface HomeSummary {
@@ -110,4 +125,53 @@ export interface OrderListResult {
   total: number
   stats_stale: boolean
   products: string[]
+}
+
+export type CatalogProductStatus = 'draft' | 'active' | 'off_shelf' | 'archived'
+export type CatalogListingStatus = 'draft' | 'active' | 'sold_out' | 'closed'
+
+export interface CatalogProduct {
+  id: string
+  user_id: string
+  canonical_name: string
+  sku_code: string
+  spec: string
+  category: string
+  unit: string
+  unit_price: number
+  cost_price: number
+  cover_image: string
+  images: string[]
+  short_desc: string
+  detail: string
+  tags: string[]
+  is_weighted: boolean
+  min_qty: number
+  step_qty: number
+  max_qty_per_user: number | null
+  status: CatalogProductStatus
+  remark: string
+  enabled: boolean
+  sort_order: number
+  last_published_at: string | null
+  publish_count: number
+  created_at?: string
+  updated_at?: string
+}
+
+export interface CatalogListing {
+  id: string
+  catalog_id: string
+  chat_id: string | null
+  publish_seq: number
+  list_price: number
+  max_total_qty: number | null
+  sold_qty: number
+  max_qty_per_user: number | null
+  status: CatalogListingStatus
+  published_at: string | null
+  ended_at: string | null
+  pickup_note: string
+  announcement: string
+  created_at?: string
 }

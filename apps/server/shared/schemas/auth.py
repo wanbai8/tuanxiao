@@ -1,8 +1,7 @@
-from datetime import datetime, timedelta, timezone
-from uuid import UUID
+from datetime import datetime
 
-import jwt
 from pydantic import BaseModel, Field
+from uuid import UUID
 
 
 class WxLoginRequest(BaseModel):
@@ -16,6 +15,9 @@ class UserPublic(BaseModel):
     phone: str = ""
     role: str
     status: str
+    trial_ends_at: datetime | None = None
+    trial_active: bool = True
+    trial_days_remaining: int | None = None
 
     model_config = {"from_attributes": True}
 

@@ -19,10 +19,14 @@ class Settings(BaseSettings):
 
     app_env: str = "development"
     app_secret: str = "change-me"
-    admin_token: str = "change-me-admin-token"
+    admin_username: str = "admin"
+    admin_password: str = "change-me"
     encryption_key: str = ""
 
     cors_origins: str = "http://localhost:5173"
+
+    # Cursor Agent SDK（解析用，勿提交到 git）
+    cursor_api_key: str = ""
 
     @property
     def cors_origin_list(self) -> list[str]:

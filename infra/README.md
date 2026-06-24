@@ -18,7 +18,8 @@ cp config/.env.example config/.env
 |------|------|
 | `DATABASE_URL` | PostgreSQL 连接串 |
 | `APP_SECRET` | 应用密钥（JWT 等派生） |
-| `ADMIN_TOKEN` | 管理端 API 令牌，请求头 `X-Admin-Token` |
+| `ADMIN_USERNAME` | PC 管理端登录用户名（首次启动自动建号） |
+| `ADMIN_PASSWORD` | PC 管理端登录密码 |
 | `ENCRYPTION_KEY` | Fernet 密钥，加密库内 AppSecret 等（可选，生产必设） |
 
 生成 Fernet 密钥：

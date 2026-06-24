@@ -51,6 +51,8 @@ import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { createBroadcast } from '@/api/broadcast'
 import { fetchSubscriptions } from '@/api/subscription'
+import { uploadImage } from '@/api/upload'
+import { toastApiError } from '@/utils/api-helpers'
 import type { Subscription } from '@/types/business'
 
 const maxSelect = 20
@@ -66,9 +68,13 @@ const allSelected = computed(
 )
 
 onShow(async () => {
-  subscriptions.value = await fetchSubscriptions()
-  if (!selectedIds.value.length) {
-    selectedIds.value = subscriptions.value.map((s) => s.chat_id)
+  try {
+    subscriptions.value = await fetchSubscriptions()
+    if (!selectedIds.value.length) {
+      selectedIds.value = subscriptions.value.map((s) => s.chat_id)
+    }
+  } catch (e) {
+    toastApiError(e, '加载订阅失败')
   }
 })
 
@@ -107,12 +113,20 @@ async function handleSend() {
   }
   sending.value = true
   try {
+    let imageUrl: string | undefined
+    if (msgType.value === 'image') {
+      const uploaded = await uploadImage(imagePath.value)
+      imageUrl = uploaded.image_url
+    }
     const job = await createBroadcast({
       chat_ids: selectedIds.value,
       type: msgType.value,
-      content: msgType.value === 'text' ? content.value : imagePath.value,
+      content: msgType.value === 'text' ? content.value : '',
+      image_url: imageUrl,
     })
     uni.redirectTo({ url: `/pages/broadcast/progress?jobId=${job.id}` })
+  } catch (e) {
+    toastApiError(e, '发送失败')
   } finally {
     sending.value = false
   }

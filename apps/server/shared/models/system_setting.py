@@ -6,13 +6,14 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from shared.db.base import Base
+from shared.db.tables import SYS_SETTINGS
 
 
 class SystemSetting(Base):
     """系统配置项，按 group + key 唯一。"""
 
-    __tablename__ = "system_settings"
-    __table_args__ = (UniqueConstraint("group", "key", name="uq_system_settings_group_key"),)
+    __tablename__ = SYS_SETTINGS
+    __table_args__ = (UniqueConstraint("group", "key", name="uq_sys_settings_group_key"),)
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     group: Mapped[str] = mapped_column(String(64), nullable=False, index=True)

@@ -1,0 +1,180 @@
+"""产品库与发布记录 API 模型。"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+CatalogProductStatus = Literal["draft", "active", "off_shelf", "archived"]
+CatalogListingStatus = Literal["draft", "active", "sold_out", "closed"]
+
+
+class CatalogProductOut(BaseModel):
+    id: str
+    user_id: str
+    canonical_name: str
+    sku_code: str = ""
+    spec: str = ""
+    category: str = ""
+    unit: str = "份"
+    unit_price: float = 0
+    cost_price: float = 0
+    cover_image: str = ""
+    images: list[str] = Field(default_factory=list)
+    short_desc: str = ""
+    detail: str = ""
+    tags: list[str] = Field(default_factory=list)
+    is_weighted: bool = False
+    min_qty: int = 1
+    step_qty: int = 1
+    max_qty_per_user: int | None = None
+    status: CatalogProductStatus = "active"
+    remark: str = ""
+    enabled: bool = True
+    sort_order: int = 0
+    last_published_at: datetime | None = None
+    publish_count: int = 0
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class CatalogProductCreate(BaseModel):
+    user_id: str
+    canonical_name: str = Field(min_length=1, max_length=256)
+    sku_code: str = ""
+    spec: str = ""
+    category: str = ""
+    unit: str = "份"
+    unit_price: float = 0
+    cost_price: float = 0
+    cover_image: str = ""
+    images: list[str] = Field(default_factory=list)
+    short_desc: str = ""
+    detail: str = ""
+    tags: list[str] = Field(default_factory=list)
+    is_weighted: bool = False
+    min_qty: int = Field(default=1, ge=1)
+    step_qty: int = Field(default=1, ge=1)
+    max_qty_per_user: int | None = Field(default=None, ge=1)
+    status: CatalogProductStatus = "active"
+    remark: str = ""
+    enabled: bool = True
+    sort_order: int = 0
+
+
+class CatalogProductUpdate(BaseModel):
+    canonical_name: str | None = Field(default=None, min_length=1, max_length=256)
+    sku_code: str | None = None
+    spec: str | None = None
+    category: str | None = None
+    unit: str | None = None
+    unit_price: float | None = None
+    cost_price: float | None = None
+    cover_image: str | None = None
+    images: list[str] | None = None
+    short_desc: str | None = None
+    detail: str | None = None
+    tags: list[str] | None = None
+    is_weighted: bool | None = None
+    min_qty: int | None = Field(default=None, ge=1)
+    step_qty: int | None = Field(default=None, ge=1)
+    max_qty_per_user: int | None = Field(default=None, ge=1)
+    status: CatalogProductStatus | None = None
+    remark: str | None = None
+    enabled: bool | None = None
+    sort_order: int | None = None
+
+
+class CatalogListingOut(BaseModel):
+    id: str
+    user_id: str
+    catalog_id: str
+    chat_id: str | None = None
+    publish_seq: int = 1
+    list_price: float = 0
+    max_total_qty: int | None = None
+    sold_qty: int = 0
+    max_qty_per_user: int | None = None
+    status: CatalogListingStatus = "draft"
+    published_at: datetime | None = None
+    ended_at: datetime | None = None
+    pickup_note: str = ""
+    source_message_id: str | None = None
+    announcement: str = ""
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class CatalogListingCreate(BaseModel):
+    user_id: str
+    catalog_id: str
+    chat_id: str | None = None
+    list_price: float | None = None
+    max_total_qty: int | None = Field(default=None, ge=1)
+    max_qty_per_user: int | None = Field(default=None, ge=1)
+    status: CatalogListingStatus = "draft"
+    published_at: datetime | None = None
+    ended_at: datetime | None = None
+    pickup_note: str = ""
+    source_message_id: str | None = None
+    announcement: str = ""
+
+
+class CatalogListingUpdate(BaseModel):
+    chat_id: str | None = None
+    list_price: float | None = None
+    max_total_qty: int | None = Field(default=None, ge=1)
+    max_qty_per_user: int | None = Field(default=None, ge=1)
+    status: CatalogListingStatus | None = None
+    published_at: datetime | None = None
+    ended_at: datetime | None = None
+    pickup_note: str | None = None
+    source_message_id: str | None = None
+    announcement: str | None = None
+
+
+class AliasCreateRequest(BaseModel):
+    alias: str = Field(min_length=1, max_length=256)
+
+
+class CatalogProductBody(BaseModel):
+    """小程序团长创建产品（user_id 取自登录态）。"""
+
+    canonical_name: str = Field(min_length=1, max_length=256)
+    sku_code: str = ""
+    spec: str = ""
+    category: str = ""
+    unit: str = "份"
+    unit_price: float = 0
+    cost_price: float = 0
+    cover_image: str = ""
+    images: list[str] = Field(default_factory=list)
+    short_desc: str = ""
+    detail: str = ""
+    tags: list[str] = Field(default_factory=list)
+    is_weighted: bool = False
+    min_qty: int = Field(default=1, ge=1)
+    step_qty: int = Field(default=1, ge=1)
+    max_qty_per_user: int | None = Field(default=None, ge=1)
+    status: CatalogProductStatus = "active"
+    remark: str = ""
+    enabled: bool = True
+    sort_order: int = 0
+
+
+class CatalogListingBody(BaseModel):
+    """小程序团长创建发布记录。"""
+
+    catalog_id: str
+    chat_id: str | None = None
+    list_price: float | None = None
+    max_total_qty: int | None = Field(default=None, ge=1)
+    max_qty_per_user: int | None = Field(default=None, ge=1)
+    status: CatalogListingStatus = "draft"
+    published_at: datetime | None = None
+    ended_at: datetime | None = None
+    pickup_note: str = ""
+    source_message_id: str | None = None
+    announcement: str = ""

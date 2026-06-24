@@ -58,6 +58,7 @@ import { ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { exportReport, fetchExportPreview } from '@/api/stats'
 import { useStatsFilterStore } from '@/stores/stats-filter'
+import { downloadOrCopy, toastApiError } from '@/utils/api-helpers'
 import type { ExportPreview } from '@/types/business'
 
 const statsFilter = useStatsFilterStore()
@@ -68,11 +69,15 @@ const preview = ref<ExportPreview | null>(null)
 const exporting = ref(false)
 
 onLoad(async () => {
-  preview.value = await fetchExportPreview({
-    chat_ids: statsFilter.chatIds,
-    from: statsFilter.from,
-    to: statsFilter.to,
-  })
+  try {
+    preview.value = await fetchExportPreview({
+      chat_ids: statsFilter.chatIds,
+      from: statsFilter.from,
+      to: statsFilter.to,
+    })
+  } catch (e) {
+    toastApiError(e, '预览加载失败')
+  }
 })
 
 async function handleExport() {
@@ -82,13 +87,14 @@ async function handleExport() {
       format: format.value,
       include_summary: includeSummary.value,
       include_detail: includeDetail.value,
+      chat_ids: statsFilter.chatIds,
+      from: statsFilter.from,
+      to: statsFilter.to,
     })
-    uni.showModal({
-      title: '导出完成',
-      content: '报表已生成（演示模式）',
-      showCancel: false,
-    })
-    console.log('export url', url)
+    const name = url.split('/').pop() || 'report'
+    await downloadOrCopy(url, name)
+  } catch (e) {
+    toastApiError(e, '导出失败')
   } finally {
     exporting.value = false
   }

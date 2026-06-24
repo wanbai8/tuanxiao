@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from api.deps import get_current_user, get_database
 from shared.models.user import User
 from shared.schemas.auth import UserMeUpdate, UserPublic, WxLoginRequest, WxLoginResponse
+from shared.schemas.user_public import user_to_public
 from shared.services.jwt_service import create_access_token
 from shared.services.settings_service import SettingsService
 from shared.services.wx_auth_service import WxAuthService
@@ -27,13 +28,13 @@ async def wx_login(body: WxLoginRequest, db: Session = Depends(get_database)) ->
     return WxLoginResponse(
         access_token=token,
         expires_in=expires_in,
-        user=UserPublic.model_validate(user),
+        user=user_to_public(user),
     )
 
 
 @router.get("/users/me", response_model=UserPublic)
 def users_me(current_user: User = Depends(get_current_user)) -> UserPublic:
-    return UserPublic.model_validate(current_user)
+    return user_to_public(current_user)
 
 
 @router.patch("/users/me", response_model=UserPublic)
@@ -46,4 +47,4 @@ def users_me_update(
         current_user.phone = body.phone.strip()
     db.commit()
     db.refresh(current_user)
-    return UserPublic.model_validate(current_user)
+    return user_to_public(current_user)

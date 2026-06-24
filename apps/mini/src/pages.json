@@ -10,26 +10,32 @@
     {
       "path": "pages/auth/pending",
       "style": {
-        "navigationBarTitleText": "账号审核"
+        "navigationBarTitleText": "试用提示"
       }
     },
     {
       "path": "pages/home/index",
       "style": {
         "navigationStyle": "custom",
-        "navigationBarTitleText": "首页"
+        "navigationBarTitleText": "首页",
+        "enablePullDownRefresh": true,
+        "backgroundTextStyle": "dark"
       }
     },
     {
       "path": "pages/stats/query",
       "style": {
-        "navigationBarTitleText": "统计查询"
+        "navigationBarTitleText": "统计查询",
+        "enablePullDownRefresh": true,
+        "backgroundTextStyle": "dark"
       }
     },
     {
       "path": "pages/subscription/list",
       "style": {
-        "navigationBarTitleText": "消息"
+        "navigationBarTitleText": "消息",
+        "enablePullDownRefresh": true,
+        "backgroundTextStyle": "dark"
       }
     },
     {
@@ -41,7 +47,9 @@
     {
       "path": "pages/stats/orders",
       "style": {
-        "navigationBarTitleText": "订单明细"
+        "navigationBarTitleText": "订单明细",
+        "enablePullDownRefresh": true,
+        "backgroundTextStyle": "dark"
       }
     },
     {
@@ -84,12 +92,6 @@
       "path": "pages/mine/guide",
       "style": {
         "navigationBarTitleText": "使用说明"
-      }
-    },
-    {
-      "path": "pages/mine/review",
-      "style": {
-        "navigationBarTitleText": "用户审核"
       }
     }
   ],

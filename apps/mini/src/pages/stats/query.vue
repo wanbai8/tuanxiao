@@ -39,9 +39,13 @@
         <text v-if="preset === 'custom'" class="date-edit">修改</text>
       </view>
 
-      <button class="query-btn btn-primary" :loading="loading" @tap="runQuery">
+      <button class="query-btn btn-primary" :loading="loading" :loading-text="loadingText" @tap="runQuery">
         查询统计
       </button>
+    </view>
+
+    <view v-if="queried && (result.pending_review_count ?? 0) > 0" class="pending-banner card">
+      <text>统计含全部解析数据；另有 {{ result.pending_review_count }} 条待 PC 标记</text>
     </view>
 
     <view v-if="!queried" class="empty card">
@@ -50,39 +54,27 @@
     </view>
 
     <view v-else-if="!result.rows.length" class="empty card">
-      <text class="empty-text">暂无统计数据</text>
+      <text class="empty-text">暂无统计数据，可切换日期或下拉同步</text>
     </view>
 
     <view v-else class="result">
-      <scroll-view scroll-x class="table-scroll">
-        <view class="table">
-          <view class="table-head row">
-            <text class="cell name">群名</text>
-            <text class="cell">商品</text>
-            <text class="cell">规格</text>
-            <text class="cell num">单价</text>
-            <text class="cell num">数量</text>
-            <text class="cell num">人数</text>
-            <text class="cell num amount">金额</text>
-          </view>
-          <view v-for="(row, i) in result.rows" :key="i" class="table-row row" @tap="goOrders(row.product)">
-            <text class="cell name">{{ row.chat_name }}</text>
-            <text class="cell">{{ row.product }}</text>
-            <text class="cell">{{ row.spec }}</text>
-            <text class="cell num">{{ row.unit_price }}</text>
-            <text class="cell num">{{ row.quantity }}</text>
-            <text class="cell num">{{ row.buyer_count }}</text>
-            <text class="cell num amount">¥{{ row.amount }}</text>
-          </view>
+      <view class="table">
+        <view class="table-head row">
+          <text class="cell product">商品名称</text>
+          <text class="cell spec">规格</text>
+          <text class="cell num">数量</text>
+          <text class="cell num">人数</text>
         </view>
-      </scroll-view>
+        <view v-for="(row, i) in result.rows" :key="`${row.product}-${row.unit}-${i}`" class="table-row row" @tap="goOrders(row.product)">
+          <text class="cell product wrap">{{ row.product }}</text>
+          <text class="cell spec wrap">{{ row.spec || '—' }}</text>
+          <text class="cell num qty-cell">{{ formatQuantity(row.quantity, row.unit) }}</text>
+          <text class="cell num">{{ row.buyer_count }}</text>
+        </view>
+      </view>
     </view>
 
-    <view v-if="queried && result.rows.length" class="footer safe-bottom">
-      <view class="total">
-        <text class="total-label">合计</text>
-        <text class="total-amount">¥{{ result.total_amount.toFixed(1) }}</text>
-      </view>
+    <view v-if="queried && result.rows.length" class="footer">
       <view class="footer-actions">
         <button class="btn-outline" @tap="goOrders()">查看明细</button>
         <button class="btn-danger" @tap="goExport">导出 Excel</button>
@@ -93,8 +85,10 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { fetchStatsSummary, fetchSubscriptions } from '@/api/subscription'
+import { toastApiError } from '@/utils/api-helpers'
+import { formatQuantity } from '@/utils/format-quantity'
 import { useStatsFilterStore } from '@/stores/stats-filter'
 import type { DatePreset, StatsSummary, Subscription } from '@/types/business'
 
@@ -106,8 +100,9 @@ const preset = ref<DatePreset>('today')
 const from = ref(statsFilter.from)
 const to = ref(statsFilter.to)
 const loading = ref(false)
+const loadingText = ref('查询中…')
 const queried = ref(false)
-const result = ref<StatsSummary>({ rows: [], total_amount: 0 })
+const result = ref<StatsSummary>({ rows: [], total_amount: 0, pending_review_count: 0 })
 
 const presetTabs = [
   { key: 'today' as DatePreset, label: '今天' },
@@ -117,15 +112,37 @@ const presetTabs = [
 ]
 
 onShow(async () => {
-  subscriptions.value = await fetchSubscriptions()
-  syncFromStore()
-  if (statsFilter.chatIds.length) {
-    await runQuery()
+  try {
+    subscriptions.value = await fetchSubscriptions()
+    syncFromStore()
+    if (selectedIds.value.length) {
+      await runQuery({ silent: true, sync: false })
+    }
+  } catch (e) {
+    toastApiError(e, '加载失败')
+  }
+})
+
+onPullDownRefresh(async () => {
+  try {
+    subscriptions.value = await fetchSubscriptions(true)
+    syncFromStore()
+    if (selectedIds.value.length) {
+      await runQuery({ silent: true, sync: true })
+    }
+  } catch (e) {
+    toastApiError(e, '刷新失败')
+  } finally {
+    uni.stopPullDownRefresh()
   }
 })
 
 function syncFromStore() {
   selectedIds.value = [...statsFilter.chatIds]
+  if (!selectedIds.value.length && subscriptions.value.length) {
+    selectedIds.value = [subscriptions.value[0].chat_id]
+    statsFilter.setChatIds([...selectedIds.value])
+  }
   preset.value = statsFilter.preset
   from.value = statsFilter.from
   to.value = statsFilter.to
@@ -160,19 +177,41 @@ function pickCustomRange() {
   preset.value = 'custom'
 }
 
-async function runQuery() {
-  loading.value = true
+async function runQuery(options?: { silent?: boolean; sync?: boolean }) {
+  const doSync = options?.sync !== false
+  if (!options?.silent) loading.value = true
+  loadingText.value = doSync ? '同步并查询…' : '查询中…'
   try {
     statsFilter.setChatIds([...selectedIds.value])
     statsFilter.setRange(from.value, to.value)
-    result.value = await fetchStatsSummary({
+    const data = await fetchStatsSummary({
       chat_ids: selectedIds.value,
       from: from.value,
       to: to.value,
+      sync: doSync,
     })
+    result.value = data
     queried.value = true
+    const sync = data.sync
+    if (sync?.messages_inserted) {
+      uni.showToast({
+        title: `已同步 ${sync.messages_inserted} 条新消息`,
+        icon: 'none',
+      })
+    } else if (sync?.skipped_recent) {
+      uni.showToast({ title: '消息已是最新', icon: 'none', duration: 1500 })
+    }
+    if (sync?.pending_remaining) {
+      uni.showToast({
+        title: `还有 ${sync.pending_remaining} 条待解读`,
+        icon: 'none',
+      })
+    }
+  } catch (e) {
+    toastApiError(e, '查询失败')
   } finally {
-    loading.value = false
+    if (!options?.silent) loading.value = false
+    loadingText.value = '查询中…'
   }
 }
 
@@ -214,7 +253,8 @@ function goExport() {
   min-height: 100vh;
   background: $color-bg;
   padding: 24rpx;
-  padding-bottom: 200rpx;
+  /* 固定底栏 + TabBar 占位 */
+  padding-bottom: calc(140rpx + 100rpx + env(safe-area-inset-bottom));
   box-sizing: border-box;
 }
 
@@ -360,12 +400,8 @@ function goExport() {
   margin-top: 24rpx;
 }
 
-.table-scroll {
-  width: 100%;
-}
-
 .table {
-  min-width: 100%;
+  width: 100%;
   background: #fff;
   border-radius: $radius-card;
   border: 1rpx solid $color-border;
@@ -374,8 +410,7 @@ function goExport() {
 
 .row {
   display: flex;
-  align-items: center;
-  min-width: 920rpx;
+  align-items: flex-start;
 }
 
 .table-head {
@@ -395,26 +430,44 @@ function goExport() {
   }
 }
 
+.table-head .cell {
+  padding-top: 16rpx;
+  padding-bottom: 16rpx;
+}
+
 .cell {
   flex: 1;
-  padding: 20rpx 12rpx;
+  padding: 16rpx 12rpx;
   min-width: 100rpx;
   white-space: nowrap;
+  box-sizing: border-box;
 
-  &.name {
-    min-width: 160rpx;
+  &.wrap {
+    white-space: normal;
+    word-wrap: break-word;
+    word-break: break-all;
+    line-height: 1.45;
+  }
+
+  &.product {
+    flex: 2;
+    min-width: 0;
+  }
+
+  &.spec {
     flex: 1.2;
+    min-width: 0;
   }
 
   &.num {
     text-align: right;
-    min-width: 80rpx;
+    min-width: 120rpx;
+    flex: 0.75;
+    padding-top: 18rpx;
   }
 
-  &.amount {
-    color: $color-danger;
-    font-weight: 600;
-    min-width: 120rpx;
+  &.qty-cell {
+    white-space: nowrap;
   }
 }
 
@@ -422,30 +475,11 @@ function goExport() {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 0;
+  bottom: 100rpx;
   background: #fff;
   border-top: 1rpx solid $color-border;
-  padding: 20rpx 24rpx;
-  padding-bottom: calc(20rpx + env(safe-area-inset-bottom));
+  padding: 12rpx 24rpx 8rpx;
   box-shadow: 0 -4rpx 24rpx rgba(0, 0, 0, 0.04);
-}
-
-.total {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  margin-bottom: 16rpx;
-}
-
-.total-label {
-  font-size: 28rpx;
-  color: $color-text;
-}
-
-.total-amount {
-  font-size: 40rpx;
-  font-weight: 700;
-  color: $color-danger;
 }
 
 .footer-actions {
@@ -456,8 +490,8 @@ function goExport() {
 .btn-outline,
 .btn-danger {
   flex: 1;
-  height: 80rpx;
-  line-height: 80rpx;
+  height: 72rpx;
+  line-height: 72rpx;
   font-size: 28rpx;
   border-radius: $radius-button;
   border: none;
