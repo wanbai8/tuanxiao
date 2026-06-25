@@ -98,6 +98,23 @@ def test_assess_suffix_alias():
     assert "alias_suffix" in (out.matched.match_note or "")
 
 
+def test_variant_suffix_name():
+    from unittest.mock import MagicMock
+
+    from analyzer.product_match import _match_variant_suffix
+
+    db = MagicMock()
+    cat = MagicMock()
+    cat.enabled = True
+    variant = MagicMock()
+    variant.variant_name = "麻辣牛肉包"
+    variant.enabled = True
+    db.execute.return_value.all.return_value = [(variant, cat)]
+    hit = _match_variant_suffix(db, uuid.uuid4(), "牛肉包")
+    assert hit is not None
+    assert hit[0].variant_name == "麻辣牛肉包"
+
+
 def test_assess_exact_match_ok():
     db = MagicMock()
     cat_id = uuid.uuid4()

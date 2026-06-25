@@ -186,18 +186,7 @@ def _match_by_marker(
             return None
         variant, cat = exact[0]
 
-    unit = variant.unit or cat.unit
-    price = variant.unit_price if variant.unit_price > 0 else cat.unit_price
-    return ProductMatchResult(
-        catalog_id=cat.id,
-        canonical_name=variant.variant_name or cat.canonical_name,
-        unit=unit,
-        unit_price=price,
-        match_note=f"marker:{marker}",
-        review_status=REVIEW_AUTO_OK,
-        catalog_variant_id=variant.id,
-        variant_name=variant.variant_name,
-    )
+    return _variant_match_result(variant, cat, note=f"marker:{marker}")
 
 
 def _match_product_by_name(db: Session, user_id: uuid.UUID, name: str) -> ProductMatchResult | None:
@@ -248,18 +237,12 @@ def _match_product_by_name(db: Session, user_id: uuid.UUID, name: str) -> Produc
     ).first()
     if variant_row:
         variant, cat = variant_row
-        unit = variant.unit or cat.unit
-        price = variant.unit_price if variant.unit_price > 0 else cat.unit_price
-        return ProductMatchResult(
-            catalog_id=cat.id,
-            canonical_name=variant.variant_name,
-            unit=unit,
-            unit_price=price,
-            match_note=f"variant:{name}",
-            review_status=REVIEW_AUTO_OK,
-            catalog_variant_id=variant.id,
-            variant_name=variant.variant_name,
-        )
+        return _variant_match_result(variant, cat, note=f"variant:{name}")
+
+    suffix_row = _match_variant_suffix(db, user_id, name)
+    if suffix_row:
+        variant, cat = suffix_row
+        return _variant_match_result(variant, cat, note=f"variant_suffix:{name}")
 
     cat = db.execute(
         select(ProductCatalog).where(
@@ -295,6 +278,58 @@ def _match_product_by_name(db: Session, user_id: uuid.UUID, name: str) -> Produc
                 review_status=REVIEW_PENDING,
             )
     return None
+
+
+def _variant_match_result(
+    variant: CatalogProductVariant,
+    cat: ProductCatalog,
+    *,
+    note: str,
+) -> ProductMatchResult:
+    unit = variant.unit or cat.unit
+    price = variant.unit_price if variant.unit_price > 0 else cat.unit_price
+    return ProductMatchResult(
+        catalog_id=cat.id,
+        canonical_name=cat.canonical_name,
+        unit=unit,
+        unit_price=price,
+        match_note=note,
+        review_status=REVIEW_AUTO_OK,
+        catalog_variant_id=variant.id,
+        variant_name=variant.variant_name,
+    )
+
+
+def _match_variant_suffix(
+    db: Session,
+    user_id: uuid.UUID,
+    name: str,
+) -> tuple[CatalogProductVariant, ProductCatalog] | None:
+    """牛肉包 → 麻辣牛肉包（口味名后缀）。"""
+    if len(name) < 2:
+        return None
+    rows = db.execute(
+        select(CatalogProductVariant, ProductCatalog)
+        .join(ProductCatalog, ProductCatalog.id == CatalogProductVariant.catalog_id)
+        .where(
+            CatalogProductVariant.user_id == user_id,
+            CatalogProductVariant.enabled.is_(True),
+            ProductCatalog.enabled.is_(True),
+        )
+    ).all()
+    best: tuple[CatalogProductVariant, ProductCatalog] | None = None
+    best_len = 0
+    for variant, cat in rows:
+        vn = (variant.variant_name or "").strip()
+        if not vn.endswith(name) or vn == name:
+            continue
+        extra = vn[: -len(name)]
+        if extra and len(extra) > 6:
+            continue
+        if len(vn) > best_len:
+            best_len = len(vn)
+            best = (variant, cat)
+    return best
 
 
 def _match_alias_rows(

@@ -15,7 +15,7 @@ from analyzer.text_clean import normalize_product_name_for_match, strip_at_menti
 from shared.models.chat import Chat
 from shared.models.message import Message
 from shared.models.order_line import OrderLine
-from shared.models.product_catalog import ProductAlias, ProductCatalog
+from shared.models.product_catalog import CatalogProductVariant, ProductAlias, ProductCatalog
 from shared.models.stat_snapshot import StatSnapshot
 from shared.chat_display import chat_display_name
 from shared.integrations.catalog_announcement import (
@@ -312,11 +312,21 @@ class StatsService:
         ).scalars()
         return {row.id: row for row in rows}
 
+    def _load_variant_map(self, user_id: uuid.UUID) -> dict[uuid.UUID, CatalogProductVariant]:
+        rows = self.db.execute(
+            select(CatalogProductVariant).where(
+                CatalogProductVariant.user_id == user_id,
+                CatalogProductVariant.enabled.is_(True),
+            )
+        ).scalars()
+        return {row.id: row for row in rows}
+
     def _resolve_line_group(
         self,
         user_id: uuid.UUID,
         line: OrderLine,
         catalogs: dict[uuid.UUID, ProductCatalog],
+        variants: dict[uuid.UUID, CatalogProductVariant],
         *,
         merge_across: bool,
     ) -> tuple[tuple, str, str, str, float]:
@@ -324,15 +334,27 @@ class StatsService:
         raw_name = normalize_product_name_for_match(strip_at_mentions((line.product_name or "").strip()))
         qty, unit = normalize_qty_unit(float(line.quantity or 0), line.unit or "份")
         cid = line.catalog_id
+        variant: CatalogProductVariant | None = None
+        if line.catalog_variant_id:
+            variant = variants.get(line.catalog_variant_id)
 
         if not cid:
             matched = match_product(self.db, user_id, raw_name)
             if matched:
                 cid = matched.catalog_id
-                if raw_name != matched.canonical_name and matched.canonical_name in raw_name:
+                if matched.catalog_variant_id and matched.catalog_variant_id in variants:
+                    variant = variants[matched.catalog_variant_id]
+                if not spec and variant:
+                    spec = (variant.variant_name or "").strip()
+                elif not spec and matched.variant_name:
+                    spec = matched.variant_name.strip()
+                elif raw_name != matched.canonical_name and matched.canonical_name in raw_name:
                     tail = raw_name.replace(matched.canonical_name, "", 1).strip()
                     if tail and not spec:
                         spec = tail
+
+        if not spec and variant:
+            spec = (variant.variant_name or "").strip()
 
         chat_key = "" if merge_across else str(line.chat_id)
         cover = ""
@@ -340,8 +362,10 @@ class StatsService:
             cat = catalogs[cid]
             display = cat.canonical_name
             cover = (cat.cover_image or "").strip()
-            # 产品库未设多规格时，统一用 canonical 合并
-            group_spec = spec if (cat.spec or "").strip() else ""
+            if variant or spec:
+                group_spec = spec
+            else:
+                group_spec = spec if (cat.spec or "").strip() else ""
             group_key = ("c", str(cid), group_spec, unit, chat_key)
         else:
             display = raw_name
@@ -461,6 +485,7 @@ class StatsService:
             base_where.append(pub_clause)
 
         catalogs = self._load_catalog_map(user_id)
+        variants = self._load_variant_map(user_id)
         lines = list(
             self.db.execute(select(OrderLine).where(*base_where)).scalars()
         )
@@ -469,7 +494,7 @@ class StatsService:
         total = Decimal("0")
         for line in lines:
             group_key, display, spec, unit, qty, cover = self._resolve_line_group(
-                user_id, line, catalogs, merge_across=merge_across
+                user_id, line, catalogs, variants, merge_across=merge_across
             )
             amount = Decimal(line.amount_est or 0)
             total += amount

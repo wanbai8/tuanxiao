@@ -45,6 +45,7 @@ from shared.integrations.cursor_agent_client import CursorAgentError
 from shared.integrations.wechat_history import has_voice_transcript
 from shared.models.message import Message
 from shared.models.order_line import OrderLine
+from shared.models.product_catalog import CatalogProductVariant, ProductCatalog
 from shared.models.subscription import ChatSubscription
 from shared.services.stats_service import StatsService
 
@@ -615,6 +616,7 @@ class AnalyzerPipeline:
             price = unit_price_override
             line_review = review_status
             catalog_needs_review = False
+            line_spec = ""
 
             if subscribers:
                 _, assess = assess_catalog_for_subscribers(
@@ -632,7 +634,20 @@ class AnalyzerPipeline:
                     if matched.unit_price > 0:
                         price = matched.unit_price
                     if parse_source == PARSE_SOURCE_RULE:
-                        product_name = matched.canonical_name
+                        cat = self.db.get(ProductCatalog, cid) if cid else None
+                        if variant_id and cat:
+                            variant = self.db.get(CatalogProductVariant, variant_id)
+                            if variant:
+                                product_name = cat.canonical_name
+                                line_spec = variant.variant_name
+                            else:
+                                product_name = matched.canonical_name
+                        elif cat:
+                            product_name = cat.canonical_name
+                            if matched.variant_name and matched.variant_name != cat.canonical_name:
+                                line_spec = matched.variant_name
+                        else:
+                            product_name = matched.canonical_name
                     if assess.needs_review:
                         catalog_needs_review = True
                         line_review = REVIEW_PENDING
@@ -677,6 +692,7 @@ class AnalyzerPipeline:
                 catalog_variant_id=variant_id,
                 buyer_nickname=d.buyer_nickname or msg.sender_nickname,
                 product_name=product_name,
+                spec=line_spec,
                 quantity=qty_val,
                 unit=unit,
                 unit_price=price or Decimal(0),
