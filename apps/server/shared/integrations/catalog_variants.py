@@ -141,16 +141,16 @@ def normalize_marker(marker: str) -> str:
 
 
 def split_base_and_marker(product_name: str) -> tuple[str, str]:
-    """包子⑦ → ('包子', '⑦')；无编号则 ('', 原名)。"""
+    """包子⑦ → ('包子', '⑦')；仅编号 → ('', '⑦')；无编号 → ('', '')。"""
     name = (product_name or "").strip()
     if not name:
         return "", ""
     if _MARKER_ONLY.match(name):
-        return "", name
+        return "", normalize_marker(name)
     m = _BASE_MARKER.match(name)
     if m:
         return m.group(1).strip(), normalize_marker(m.group(2))
-    return "", name
+    return "", ""
 
 
 def _clean_variant_name(raw: str) -> str:

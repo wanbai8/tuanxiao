@@ -43,3 +43,13 @@ def test_trailing_marker_via_db_variant():
     assert hit.catalog_variant_id == vid
     assert hit.variant_name == "菠菜红豆花卷"
     assert hit.canonical_name == "鲜肉包"
+
+
+def test_plain_product_name_does_not_crash():
+    """无编号品名不应误走 marker 分支。"""
+    db = MagicMock()
+    db.execute.return_value.scalar_one_or_none.return_value = None
+    db.execute.return_value.first.return_value = None
+    db.execute.return_value.scalars.return_value = iter([])
+    db.execute.return_value.all.return_value = []
+    assert match_product(db, uuid.uuid4(), "酱肉包") is None

@@ -41,6 +41,7 @@ def test_resolve_variant_product_name():
 def test_split_base_and_marker():
     assert split_base_and_marker("包子⑦") == ("包子", "⑦")
     assert split_base_and_marker("⑦")[1] == "⑦"
+    assert split_base_and_marker("酱肉包") == ("", "")
 
 
 def test_parse_variant_rows_from_announcement():

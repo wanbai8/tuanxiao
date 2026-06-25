@@ -139,13 +139,27 @@ def _marker_keys(marker: str) -> set[str]:
     norm = normalize_marker(m)
     if norm:
         keys.add(norm)
-    if "\u2460" <= m <= "\u2473":
+    if len(m) == 1 and "\u2460" <= m <= "\u2473":
         keys.add(str(ord(m) - 0x2460 + 1))
     elif m.isdigit():
         n = int(m)
         if 1 <= n <= 20:
             keys.add(chr(0x2460 + n - 1))
     return keys
+
+
+def _hint_matches_catalog(hint: str, canonical: str, variant_name: str) -> bool:
+    names = {n for n in (canonical, variant_name) if n}
+    if not hint or not names:
+        return True
+    if any(hint in n or n in hint for n in names):
+        return True
+    # 包子⑦ → base「包子」应对齐鲜肉包等父品
+    if len(hint) >= 2 and hint.endswith("子"):
+        stem = hint[:-1]
+        if stem and any(n.endswith(stem) for n in names):
+            return True
+    return False
 
 
 def _match_by_marker(
@@ -173,8 +187,7 @@ def _match_by_marker(
         if vm not in keys and (variant.marker or "") not in keys:
             continue
         if hint_n:
-            names = {cat.canonical_name, variant.variant_name}
-            if not any(hint_n in n or n in hint_n for n in names if n):
+            if not _hint_matches_catalog(hint_n, cat.canonical_name, variant.variant_name):
                 continue
         hits.append((variant, cat))
     if len(hits) == 1:
