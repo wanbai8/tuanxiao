@@ -46,6 +46,8 @@ def score_for_order_line(line: OrderLine) -> float:
     if status == REVIEW_AUTO_OK:
         if note.startswith("alias:") or note.startswith("parser_rule:"):
             return 0.96
+        if note.startswith("variant:"):
+            return 0.94
         if note == "canonical_exact":
             return 0.92
         if note.startswith("fuzzy:"):

@@ -32,7 +32,13 @@ def test_assess_unknown_product():
     assert out.reason == "unknown_product"
 
 
-def test_assess_unit_mismatch():
+def test_units_compatible_fen_generic():
+    assert units_compatible("份", "盒")
+    assert units_compatible("份", "个")
+    assert not units_compatible("份", "斤")
+
+
+def test_assess_unit_mismatch_weight_only():
     db = MagicMock()
     cat_id = uuid.uuid4()
     cat = MagicMock()

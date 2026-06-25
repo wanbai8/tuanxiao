@@ -597,10 +597,11 @@ class AnalyzerPipeline:
         match_note: str | None = None,
         unit_price_override: Decimal | None = None,
     ) -> tuple[int, set[uuid.UUID]]:
-        from analyzer.product_match import assess_catalog_match
+        from analyzer.product_match import assess_catalog_for_subscribers
 
         created = 0
         seen: set[tuple[str, str, int]] = set()
+        subscribers = list(self._subscriber_users(msg.chat_id))
         owner_id = self._primary_subscriber(msg.chat_id)
 
         for d in drafts:
@@ -615,8 +616,14 @@ class AnalyzerPipeline:
             line_review = review_status
             catalog_needs_review = False
 
-            if owner_id:
-                assess = assess_catalog_match(self.db, owner_id, d.product_name or "", unit)
+            if subscribers:
+                _, assess = assess_catalog_for_subscribers(
+                    self.db,
+                    subscribers,
+                    d.product_name or "",
+                    unit,
+                    prefer_user_id=owner_id,
+                )
                 matched = assess.matched
                 if matched:
                     cid = matched.catalog_id

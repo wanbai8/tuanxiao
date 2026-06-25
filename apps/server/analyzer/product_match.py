@@ -41,7 +41,12 @@ def units_compatible(order_unit: str, catalog_unit: str) -> bool:
     cu = normalize_unit(catalog_unit)
     if ou == cu:
         return True
-    return ou in _WEIGHT_UNITS and cu in _WEIGHT_UNITS
+    if ou in _WEIGHT_UNITS and cu in _WEIGHT_UNITS:
+        return True
+    # ponytail: 接龙「份」常作通称，与个/盒/袋等非重量单位等价
+    if ou == "份" and cu not in _WEIGHT_UNITS:
+        return True
+    return False
 
 
 def assess_catalog_match(
@@ -63,6 +68,40 @@ def assess_catalog_match(
     if reasons:
         return CatalogAssessResult(matched, True, ";".join(reasons))
     return CatalogAssessResult(matched, False, None)
+
+
+def assess_catalog_for_subscribers(
+    db: Session,
+    user_ids: list[uuid.UUID],
+    raw_name: str,
+    order_unit: str,
+    *,
+    prefer_user_id: uuid.UUID | None = None,
+) -> tuple[uuid.UUID | None, CatalogAssessResult]:
+    """多订阅账号时逐个团长产品库比对，优先用 prefer 且无需复核的命中。"""
+    seen: set[uuid.UUID] = set()
+    ordered: list[uuid.UUID] = []
+    if prefer_user_id is not None:
+        ordered.append(prefer_user_id)
+        seen.add(prefer_user_id)
+    for uid in user_ids:
+        if uid not in seen:
+            ordered.append(uid)
+            seen.add(uid)
+    if not ordered:
+        return None, CatalogAssessResult(None, True, "unknown_product")
+
+    best_uid: uuid.UUID | None = None
+    best: CatalogAssessResult | None = None
+    for uid in ordered:
+        assess = assess_catalog_match(db, uid, raw_name, order_unit)
+        if assess.matched and not assess.needs_review:
+            return uid, assess
+        if assess.matched and best is None:
+            best_uid, best = uid, assess
+    if best is not None:
+        return best_uid, best
+    return ordered[0], assess_catalog_match(db, ordered[0], raw_name, order_unit)
 
 
 def match_product(db: Session, user_id: uuid.UUID, raw_name: str) -> ProductMatchResult | None:
@@ -130,6 +169,32 @@ def match_product(db: Session, user_id: uuid.UUID, raw_name: str) -> ProductMatc
             variant_name=variant_name,
         )
 
+    variant_row = db.execute(
+        select(CatalogProductVariant, ProductCatalog)
+        .join(ProductCatalog, ProductCatalog.id == CatalogProductVariant.catalog_id)
+        .where(
+            CatalogProductVariant.user_id == user_id,
+            CatalogProductVariant.variant_name == name,
+            CatalogProductVariant.enabled.is_(True),
+            ProductCatalog.enabled.is_(True),
+        )
+        .limit(1)
+    ).first()
+    if variant_row:
+        variant, cat = variant_row
+        unit = variant.unit or cat.unit
+        price = variant.unit_price if variant.unit_price > 0 else cat.unit_price
+        return ProductMatchResult(
+            catalog_id=cat.id,
+            canonical_name=variant.variant_name,
+            unit=unit,
+            unit_price=price,
+            match_note=f"variant:{name}",
+            review_status=REVIEW_AUTO_OK,
+            catalog_variant_id=variant.id,
+            variant_name=variant.variant_name,
+        )
+
     cat = db.execute(
         select(ProductCatalog).where(
             ProductCatalog.user_id == user_id,
@@ -173,6 +238,7 @@ def apply_match_to_draft(db: Session, user_id: uuid.UUID, raw_name: str) -> Prod
         return None
 
 
-# ponytail: 重量单位互通；份/个等不互认
+# ponytail: 重量单位互通；份与个/盒等非重量单位等价
 assert units_compatible("斤", "公斤")
-assert not units_compatible("份", "个")
+assert units_compatible("份", "盒")
+assert not units_compatible("份", "斤")
