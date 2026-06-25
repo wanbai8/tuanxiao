@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from analyzer.quantity import normalize_unit
 from analyzer.text_clean import match_name_candidates, split_leading_marker
 from analyzer.trust import REVIEW_AUTO_OK, REVIEW_PENDING
-from shared.integrations.catalog_variants import normalize_marker
+from shared.integrations.catalog_variants import normalize_marker, split_base_and_marker
 from shared.models.product_catalog import CatalogProductVariant, ProductAlias, ProductCatalog
 from shared.models.parser_rule import ParserRule
 
@@ -114,6 +114,12 @@ def match_product(db: Session, user_id: uuid.UUID, raw_name: str) -> ProductMatc
     marker, hint = split_leading_marker(name)
     if marker:
         by_marker = _match_by_marker(db, user_id, marker, hint)
+        if by_marker:
+            return by_marker
+
+    base, trail_marker = split_base_and_marker(name)
+    if trail_marker:
+        by_marker = _match_by_marker(db, user_id, trail_marker, base or name)
         if by_marker:
             return by_marker
 
@@ -405,6 +411,28 @@ def _alias_match_result(
         catalog_variant_id=variant_id if variant_name else None,
         variant_name=variant_name,
     )
+
+
+def order_fields_from_match(
+    db: Session,
+    matched: ProductMatchResult,
+    *,
+    fallback_name: str,
+) -> tuple[str, str, uuid.UUID | None, uuid.UUID | None]:
+    """命中 SKU 后统一写 SPU 品名 + spec(口味)。"""
+    cid = matched.catalog_id
+    variant_id = matched.catalog_variant_id
+    cat = db.get(ProductCatalog, cid) if cid else None
+    if variant_id and cat:
+        variant = db.get(CatalogProductVariant, variant_id)
+        if variant:
+            return cat.canonical_name, variant.variant_name, cid, variant_id
+    if cat:
+        spec = ""
+        if matched.variant_name and matched.variant_name != cat.canonical_name:
+            spec = matched.variant_name
+        return cat.canonical_name, spec, cid, variant_id
+    return (matched.canonical_name or fallback_name), "", cid, variant_id
 
 
 def apply_match_to_draft(db: Session, user_id: uuid.UUID, raw_name: str) -> ProductMatchResult | None:

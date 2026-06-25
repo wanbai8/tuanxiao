@@ -362,11 +362,16 @@ class StatsService:
             cat = catalogs[cid]
             display = cat.canonical_name
             cover = (cat.cover_image or "").strip()
-            if variant or spec:
+            vid_key = str(line.catalog_variant_id or (variant.id if variant else ""))
+            if vid_key:
                 group_spec = spec
+                group_key = ("c", str(cid), f"v:{vid_key}", unit, chat_key)
+            elif spec:
+                group_spec = spec
+                group_key = ("c", str(cid), group_spec, unit, chat_key)
             else:
                 group_spec = spec if (cat.spec or "").strip() else ""
-            group_key = ("c", str(cid), group_spec, unit, chat_key)
+                group_key = ("c", str(cid), group_spec, unit, chat_key)
         else:
             display = raw_name
             group_key = ("n", raw_name, spec, unit, chat_key)

@@ -45,7 +45,7 @@ from shared.integrations.cursor_agent_client import CursorAgentError
 from shared.integrations.wechat_history import has_voice_transcript
 from shared.models.message import Message
 from shared.models.order_line import OrderLine
-from shared.models.product_catalog import CatalogProductVariant, ProductCatalog
+from shared.models.product_catalog import ProductCatalog
 from shared.models.subscription import ChatSubscription
 from shared.services.stats_service import StatsService
 
@@ -598,10 +598,10 @@ class AnalyzerPipeline:
         match_note: str | None = None,
         unit_price_override: Decimal | None = None,
     ) -> tuple[int, set[uuid.UUID]]:
-        from analyzer.product_match import assess_catalog_for_subscribers
+        from analyzer.product_match import assess_catalog_for_subscribers, order_fields_from_match
 
         created = 0
-        seen: set[tuple[str, str, int]] = set()
+        seen: set[tuple[str, str, str, str, float]] = set()
         subscribers = list(self._subscriber_users(msg.chat_id))
         owner_id = self._primary_subscriber(msg.chat_id)
 
@@ -633,21 +633,11 @@ class AnalyzerPipeline:
                     note = matched.match_note
                     if matched.unit_price > 0:
                         price = matched.unit_price
-                    if parse_source == PARSE_SOURCE_RULE:
-                        cat = self.db.get(ProductCatalog, cid) if cid else None
-                        if variant_id and cat:
-                            variant = self.db.get(CatalogProductVariant, variant_id)
-                            if variant:
-                                product_name = cat.canonical_name
-                                line_spec = variant.variant_name
-                            else:
-                                product_name = matched.canonical_name
-                        elif cat:
-                            product_name = cat.canonical_name
-                            if matched.variant_name and matched.variant_name != cat.canonical_name:
-                                line_spec = matched.variant_name
-                        else:
-                            product_name = matched.canonical_name
+                    product_name, line_spec, cid, variant_id = order_fields_from_match(
+                        self.db,
+                        matched,
+                        fallback_name=product_name,
+                    )
                     if assess.needs_review:
                         catalog_needs_review = True
                         line_review = REVIEW_PENDING
@@ -661,7 +651,13 @@ class AnalyzerPipeline:
 
             if not is_plausible_order_line(product_name, qty_val, msg.content):
                 continue
-            key = (product_name.strip(), unit, qty_val)
+            key = (
+                str(cid or ""),
+                str(variant_id or ""),
+                line_spec.strip(),
+                unit,
+                qty_val,
+            )
             if key in seen:
                 continue
             seen.add(key)

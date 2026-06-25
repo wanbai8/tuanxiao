@@ -82,7 +82,7 @@
           <text class="cell num">数量</text>
           <text class="cell num">人数</text>
         </view>
-        <view v-for="(row, i) in result.rows" :key="`${row.product}-${row.unit}-${i}`" class="table-row row" @tap="goOrders(row.product)">
+        <view v-for="(row, i) in result.rows" :key="`${row.product}-${row.spec}-${row.unit}-${i}`" class="table-row row" @tap="goOrders(row.product)">
           <text class="cell product wrap">{{ row.product }}</text>
           <text class="cell spec wrap">{{ row.spec || '—' }}</text>
           <text class="cell num qty-cell">{{ formatQuantity(row.quantity, row.unit) }}</text>
