@@ -9,7 +9,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from analyzer.quantity import normalize_qty_unit
-from analyzer.text_clean import strip_at_mentions
+from analyzer.text_clean import normalize_product_name_for_match, strip_at_mentions
 from analyzer.trust import AUTO_REVIEW_CONFIDENCE
 from shared.integrations.cursor_agent_client import (
     CursorAgentError,
@@ -150,7 +150,7 @@ def _item_to_draft(
     buyer: str,
     msg_confidence: float,
 ) -> ParsedOrderDraft | None:
-    name = strip_at_mentions(str(item.get("product_name") or "").strip())
+    name = normalize_product_name_for_match(strip_at_mentions(str(item.get("product_name") or "").strip()))
     if not name or len(name) < 2 or _is_bad_product_name(name):
         return None
     try:

@@ -48,6 +48,8 @@ def score_for_order_line(line: OrderLine) -> float:
             return 0.96
         if note.startswith("variant:"):
             return 0.94
+        if note.startswith("marker:"):
+            return 0.93
         if note == "canonical_exact":
             return 0.92
         if note.startswith("fuzzy:"):

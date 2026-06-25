@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 
 from analyzer.syntax import ANNOUNCEMENT, CN_NUM, ORDER_HINT, PRICE_NOISE, QTY, SKIP_PREFIXES, UNITS, count_qty_unit_spans, normalize_units
-from analyzer.text_clean import strip_at_mentions
+from analyzer.text_clean import normalize_product_name_for_match, strip_at_mentions
 from analyzer.cancel import is_cancel_message
 
 _SEGMENT_SPLIT = re.compile(r"[，,]+")  # 顿号「、」用于连接商品，不拆段
@@ -274,7 +274,7 @@ def _draft(
     conf: float,
     review: bool,
 ) -> RuleOrderDraft:
-    product = strip_at_mentions(product.strip())
+    product = normalize_product_name_for_match(strip_at_mentions(product.strip()))
     qty_out: int | float = int(qty) if qty.is_integer() else qty
     return RuleOrderDraft(
         buyer_nickname=buyer,

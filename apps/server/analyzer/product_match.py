@@ -10,7 +10,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from analyzer.quantity import normalize_unit
+from analyzer.text_clean import match_name_candidates, split_leading_marker
 from analyzer.trust import REVIEW_AUTO_OK, REVIEW_PENDING
+from shared.integrations.catalog_variants import normalize_marker
 from shared.models.product_catalog import CatalogProductVariant, ProductAlias, ProductCatalog
 from shared.models.parser_rule import ParserRule
 
@@ -107,6 +109,99 @@ def assess_catalog_for_subscribers(
 def match_product(db: Session, user_id: uuid.UUID, raw_name: str) -> ProductMatchResult | None:
     name = (raw_name or "").strip()
     if not name or not user_id:
+        return None
+
+    marker, hint = split_leading_marker(name)
+    if marker:
+        by_marker = _match_by_marker(db, user_id, marker, hint)
+        if by_marker:
+            return by_marker
+
+    for candidate in match_name_candidates(name):
+        hit = _match_product_by_name(db, user_id, candidate)
+        if hit:
+            return hit
+    return None
+
+
+def _marker_keys(marker: str) -> set[str]:
+    keys: set[str] = set()
+    m = (marker or "").strip()
+    if not m:
+        return keys
+    keys.add(m)
+    norm = normalize_marker(m)
+    if norm:
+        keys.add(norm)
+    if "\u2460" <= m <= "\u2473":
+        keys.add(str(ord(m) - 0x2460 + 1))
+    elif m.isdigit():
+        n = int(m)
+        if 1 <= n <= 20:
+            keys.add(chr(0x2460 + n - 1))
+    return keys
+
+
+def _match_by_marker(
+    db: Session,
+    user_id: uuid.UUID,
+    marker: str,
+    hint: str,
+) -> ProductMatchResult | None:
+    keys = _marker_keys(marker)
+    if not keys:
+        return None
+    hint_n = (hint or "").strip()
+    rows = db.execute(
+        select(CatalogProductVariant, ProductCatalog)
+        .join(ProductCatalog, ProductCatalog.id == CatalogProductVariant.catalog_id)
+        .where(
+            CatalogProductVariant.user_id == user_id,
+            CatalogProductVariant.enabled.is_(True),
+            ProductCatalog.enabled.is_(True),
+        )
+    ).all()
+    hits: list[tuple[CatalogProductVariant, ProductCatalog]] = []
+    for variant, cat in rows:
+        vm = normalize_marker(variant.marker or "")
+        if vm not in keys and (variant.marker or "") not in keys:
+            continue
+        if hint_n:
+            names = {cat.canonical_name, variant.variant_name}
+            if not any(hint_n in n or n in hint_n for n in names if n):
+                continue
+        hits.append((variant, cat))
+    if len(hits) == 1:
+        variant, cat = hits[0]
+    elif not hits:
+        return None
+    else:
+        # 多个编号 SKU 且 hint 未筛出唯一项时，用 hint 对标准名精确匹配
+        exact = [
+            (v, c)
+            for v, c in hits
+            if hint_n and (hint_n == c.canonical_name or hint_n == v.variant_name)
+        ]
+        if len(exact) != 1:
+            return None
+        variant, cat = exact[0]
+
+    unit = variant.unit or cat.unit
+    price = variant.unit_price if variant.unit_price > 0 else cat.unit_price
+    return ProductMatchResult(
+        catalog_id=cat.id,
+        canonical_name=variant.variant_name or cat.canonical_name,
+        unit=unit,
+        unit_price=price,
+        match_note=f"marker:{marker}",
+        review_status=REVIEW_AUTO_OK,
+        catalog_variant_id=variant.id,
+        variant_name=variant.variant_name,
+    )
+
+
+def _match_product_by_name(db: Session, user_id: uuid.UUID, name: str) -> ProductMatchResult | None:
+    if not name:
         return None
 
     rules = db.execute(
