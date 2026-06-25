@@ -217,6 +217,7 @@ class OrderLineService:
             "buyer_nickname": line.buyer_nickname,
             "buyer_avatar_url": buyer_avatar_url,
             "product_name": strip_at_mentions(line.product_name or ""),
+            "spec": (line.spec or "").strip(),
             "quantity": float(line.quantity),
             "unit": line.unit,
             "raw_text": line.raw_text,

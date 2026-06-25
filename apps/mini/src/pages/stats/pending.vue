@@ -61,7 +61,7 @@
 
         <!-- 产品 | 数量 | 可信度 -->
         <view class="info-row">
-          <text class="info-product">{{ item.product_name }}</text>
+          <text class="info-product">{{ formatOrderProductName(item.product_name, item.spec) }}</text>
           <text class="info-qty">{{ formatQuantity(item.quantity, item.unit) }}</text>
           <text class="info-conf">{{ confidencePercent(item) }}%</text>
         </view>
@@ -95,6 +95,7 @@ import { toastApiError } from '@/utils/api-helpers'
 import { resolveAvatarUrl } from '@/utils/avatar'
 import { getPresetRange, pad2 } from '@/utils/date'
 import { formatQuantity } from '@/utils/format-quantity'
+import { formatOrderProductName } from '@/utils/format-order-product'
 import { chatDisplayName, sortSubscriptionsForFilter } from '@/utils/chat-display'
 
 const loading = ref(true)

@@ -120,6 +120,7 @@ export interface OrderLine {
   buyer_nickname: string
   buyer_avatar_url?: string
   product_name: string
+  spec?: string
   quantity: number
   unit: string
   raw_text: string

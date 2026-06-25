@@ -241,7 +241,15 @@ def _match_product_by_name(db: Session, user_id: uuid.UUID, name: str) -> Produc
         note = f"alias:{alias.alias}"
         if name != alias.alias:
             note = f"alias_suffix:{alias.alias}"
-        return _alias_match_result(alias, cat, db, note=note)
+        result = _alias_match_result(alias, cat, db, note=note)
+        if result.catalog_variant_id:
+            return result
+        base, mk = split_base_and_marker(name)
+        if mk:
+            by_marker = _match_by_marker(db, user_id, mk, base or cat.canonical_name)
+            if by_marker and by_marker.catalog_id == cat.id:
+                return by_marker
+        return result
 
     variant_row = db.execute(
         select(CatalogProductVariant, ProductCatalog)

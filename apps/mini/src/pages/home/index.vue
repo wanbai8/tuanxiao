@@ -69,7 +69,7 @@
         </view>
         <view
           v-for="(row, i) in stats.rows"
-          :key="`${row.product}-${row.unit}-${i}`"
+          :key="`${row.product}-${row.spec}-${row.unit}-${i}`"
           class="table-row row"
           @tap="goOrders(row.product)"
         >
@@ -83,7 +83,7 @@
             <view v-else class="product-thumb product-thumb--ph">
               <text class="product-thumb-letter">{{ row.product.slice(0, 1) }}</text>
             </view>
-            <text class="product-name">{{ row.product }}</text>
+            <text class="product-name">{{ row.spec ? `${row.product}（${row.spec}）` : row.product }}</text>
           </view>
           <text class="cell num qty">{{ formatQuantity(row.quantity, row.unit) }}</text>
           <text class="cell num">{{ row.buyer_count }}</text>

@@ -103,6 +103,7 @@ class OrderLineOut(BaseModel):
     buyer_nickname: str
     buyer_avatar_url: str = ""
     product_name: str
+    spec: str = ""
     quantity: float
     unit: str
     raw_text: str = ""

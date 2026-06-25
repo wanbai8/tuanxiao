@@ -133,7 +133,7 @@
           </view>
 
           <view class="info-row" :class="{ 'info-row--editing': editingId === item.id }">
-            <text class="info-product">{{ item.product_name }}</text>
+            <text class="info-product">{{ formatOrderProductName(item.product_name, item.spec) }}</text>
             <view v-if="editingId === item.id" class="inline-edit" @tap.stop>
               <view class="stepper">
                 <text class="step-btn" @tap="changeEditQty(-1)">−</text>
@@ -212,6 +212,7 @@ import { toastApiError } from '@/utils/api-helpers'
 import { resolveAvatarUrl } from '@/utils/avatar'
 import { pad2 } from '@/utils/date'
 import { formatQuantity } from '@/utils/format-quantity'
+import { formatOrderProductName } from '@/utils/format-order-product'
 import { chatDisplayName, sortSubscriptionsForFilter } from '@/utils/chat-display'
 
 const statsFilter = useStatsFilterStore()

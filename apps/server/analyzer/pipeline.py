@@ -384,7 +384,11 @@ class AnalyzerPipeline:
             return None
 
         n, users = self._create_orders(
-            msg, drafts, users, parse_source=PARSE_SOURCE_RULE, review_status=REVIEW_AUTO_OK
+            msg,
+            self._apply_catalog_variants(msg, drafts),
+            users,
+            parse_source=PARSE_SOURCE_RULE,
+            review_status=REVIEW_AUTO_OK,
         )
         if n > 0:
             msg.parse_status = "parsed"
