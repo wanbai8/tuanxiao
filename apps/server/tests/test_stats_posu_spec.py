@@ -28,6 +28,37 @@ def test_infer_not_bread_qty():
     assert infer_spec_from_raw("酱肉包2盒", qty=2, unit="盒") == "招牌酱肉包"
 
 
+def test_infer_no_cross_product_contamination():
+    """混单原文不能把酱肉包口味套到凤梨行。"""
+    raw = "@土特产店-小毛 一份酱肉包，一份凤梨"
+    assert infer_spec_from_raw(raw, qty=1, unit="份", product_name="本地基地树上熟凤梨") == ""
+    assert infer_spec_from_raw(raw, qty=1, unit="份", product_name="凤梨") == ""
+    assert infer_spec_from_raw(raw, qty=1, unit="份", product_name="世馨破酥包") == "招牌酱肉包"
+    assert infer_spec_from_raw("酱肉包2盒", qty=2, unit="盒", product_name="世馨破酥包") == "招牌酱肉包"
+
+
+def test_resolve_fengli_not_baozi():
+    from unittest.mock import MagicMock
+
+    cid = uuid.uuid4()
+    cat = MagicMock()
+    cat.id = cid
+    cat.canonical_name = "世馨破酥包"
+    vid = uuid.uuid4()
+    v = _variant(vid, cid, "①", "招牌酱肉包")
+    line = MagicMock()
+    line.product_name = "本地基地树上熟凤梨"
+    line.spec = ""
+    line.catalog_id = uuid.uuid4()  # pineapple catalog
+    line.catalog_variant_id = None
+    line.quantity = 1
+    line.unit = "份"
+    line.raw_text = "@土特产店-小毛 一份酱肉包，一份凤梨"
+    spu, spec, _ = resolve_order_line_display(line, {cid: cat}, {vid: v}, by_variant_name={"招牌酱肉包": v})
+    assert spec == ""
+    assert "凤梨" in spu
+
+
 def test_infer_spec_from_raw_jiangrou():
     assert infer_spec_from_raw("酱肉包2盒", qty=2, unit="盒") == "招牌酱肉包"
     assert infer_spec_from_raw("酱肉包1盒，牛肉包1盒", qty=1, unit="盒") == "招牌酱肉包"
