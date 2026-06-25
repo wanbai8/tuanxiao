@@ -19,6 +19,7 @@ from shared.integrations.catalog_announcement import (
     parse_announcement,
     product_in_text,
 )
+from shared.integrations.catalog_announcement_images import AnnouncementImages
 from shared.integrations.catalog_product_diff import (
     DesiredProductState,
     build_update_fields,
@@ -327,6 +328,14 @@ class CatalogSyncService:
                 content=body,
             )
             imgs = resolve_announcement_images(self.db, hit, product.canonical_name)
+            if not created and (product.images or product.cover_image):
+                new_imgs = list(imgs.images or [])
+                old_imgs = list(product.images or [])
+                if old_imgs and (not new_imgs or len(new_imgs) < len(old_imgs)):
+                    imgs = AnnouncementImages(
+                        cover_image=product.cover_image or imgs.cover_image,
+                        images=old_imgs,
+                    )
             desired = self._build_desired(body, product, imgs=imgs, parsed=parsed, detail=detail)
 
             variant_svc = CatalogVariantService(self.db)

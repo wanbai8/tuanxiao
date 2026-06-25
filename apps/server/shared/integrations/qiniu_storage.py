@@ -6,6 +6,7 @@ import base64
 import hashlib
 import hmac
 import json
+import hashlib
 import os
 import time
 import uuid
@@ -185,10 +186,20 @@ def upload_local_file(cfg: QiniuConfig, local_path: str | Path, *, object_key: s
         raise FileNotFoundError(f"文件不存在: {path}")
 
     ext = normalize_ext(path.suffix)
+    data = path.read_bytes()
     if object_key is None:
-        day = date.today().isoformat()
         prefix = trim_prefix(cfg.key_prefix)
-        object_key = f"{prefix}/catalog/{day}/{uuid.uuid4().hex}.{ext}"
+        file_hash = hashlib.md5(data).hexdigest()
+        object_key = f"{prefix}/catalog/by-hash/{file_hash}.{ext}"
+
+    url = public_url_for(cfg, object_key)
+    if url:
+        try:
+            head = httpx.head(url, timeout=10.0, follow_redirects=True, trust_env=False)
+            if head.status_code == 200:
+                return url
+        except httpx.HTTPError:
+            pass
 
     token = _make_upload_token(
         cfg.access_key,
@@ -198,14 +209,13 @@ def upload_local_file(cfg: QiniuConfig, local_path: str | Path, *, object_key: s
         cfg.token_expire_seconds,
     )
     upload_url = resolve_upload_url(cfg)
-    with path.open("rb") as fh:
-        resp = httpx.post(
-            upload_url,
-            data={"token": token, "key": object_key},
-            files={"file": (path.name, fh, "application/octet-stream")},
-            timeout=120.0,
-            trust_env=False,
-        )
+    resp = httpx.post(
+        upload_url,
+        data={"token": token, "key": object_key},
+        files={"file": (path.name, data, "application/octet-stream")},
+        timeout=120.0,
+        trust_env=False,
+    )
     if resp.status_code != 200:
         raise RuntimeError(f"七牛上传失败 HTTP {resp.status_code}: {resp.text[:200]}")
     url = public_url_for(cfg, object_key)

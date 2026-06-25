@@ -146,19 +146,74 @@ def _collect_decoded_paths(media_row: dict) -> list[tuple[str, int, bool]]:
     return out
 
 
-def _full_dat_path(media_row: dict) -> str | None:
-    """取非缩略图的 .dat 原图路径。"""
+# ponytail: 微信未点开过的图往往只有 _t.dat（约 20KB/210px），低于此阈值视为非原图
+_MIN_IMAGE_BYTES = 40_000
+
+
+def is_acceptable_image(path: str) -> bool:
+    """过滤缩略图/低清解码结果，避免上传后覆盖已有原图。"""
+    size = _file_size(path)
+    if size < _MIN_IMAGE_BYTES:
+        return False
+    if _is_thumb_path(path) and size < 80_000:
+        return False
+    return True
+
+
+def _sibling_full_dat(thumb_dat: str) -> str | None:
+    """xxx_t.dat 旁若存在 xxx.dat 则返回原图路径。"""
+    p = Path(thumb_dat)
+    if "_t.dat" not in p.name:
+        return str(p) if p.is_file() else None
+    full = p.with_name(p.name.replace("_t.dat", ".dat"))
+    return str(full) if full.is_file() else None
+
+
+def _iter_dat_paths(media_row: dict) -> list[str]:
+    paths: list[str] = []
+    for key in ("media_local_paths",):
+        for p in media_row.get(key) or []:
+            if isinstance(p, str) and p.endswith(".dat") and Path(p).is_file():
+                paths.append(p)
     for res in media_row.get("resources") or []:
         if not isinstance(res, dict):
             continue
         for p in res.get("local_paths") or []:
-            if isinstance(p, str) and p.endswith(".dat") and "_t.dat" not in p and Path(p).is_file():
-                return p
+            if isinstance(p, str) and p.endswith(".dat") and Path(p).is_file():
+                paths.append(p)
     for hint in media_row.get("media_read_hints") or []:
+        if not isinstance(hint, dict):
+            continue
+        for p in hint.get("local_paths") or []:
+            if isinstance(p, str) and p.endswith(".dat") and Path(p).is_file():
+                paths.append(p)
         for detail in hint.get("local_path_details") or []:
+            if not isinstance(detail, dict):
+                continue
             p = detail.get("path")
-            if isinstance(p, str) and p.endswith(".dat") and "_t.dat" not in p and Path(p).is_file():
-                return p
+            if isinstance(p, str) and p.endswith(".dat") and Path(p).is_file():
+                paths.append(p)
+    # 去重保序
+    seen: set[str] = set()
+    out: list[str] = []
+    for p in paths:
+        if p not in seen:
+            seen.add(p)
+            out.append(p)
+    return out
+
+
+def _full_dat_path(media_row: dict) -> str | None:
+    """取非缩略图的 .dat 原图路径。"""
+    dats = _iter_dat_paths(media_row)
+    for p in dats:
+        if "_t.dat" not in p:
+            return p
+    for p in dats:
+        if "_t.dat" in p:
+            sibling = _sibling_full_dat(p)
+            if sibling:
+                return sibling
     return None
 
 
@@ -217,21 +272,24 @@ def resolve_image_path(chat_name: str, local_id: int) -> str | None:
 
     if md5:
         cached = _cache_jpeg_path(md5)
-        if cached.is_file() and cached.stat().st_size > 20_000:
+        if cached.is_file() and is_acceptable_image(str(cached)):
             return str(cached)
 
     dat_path = _full_dat_path(row)
     if dat_path:
         full = decode_full_image(dat_path, md5=md5)
-        if full and full.is_file():
+        if full and full.is_file() and is_acceptable_image(str(full)):
             return str(full)
 
     candidates = _collect_decoded_paths(row)
     if not candidates:
         return None
-    # 优先非缩略图，再比文件大小
+    # 优先非缩略图，再比文件大小；拒绝低清结果
     candidates.sort(key=lambda x: (x[2], -x[1]))
-    return candidates[0][0]
+    for path, _size, _thumb in candidates:
+        if is_acceptable_image(path):
+            return path
+    return None
 
 
 # ponytail: 有 wxkey 配置时，WXGF 原图应明显大于 20KB 缩略图

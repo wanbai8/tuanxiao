@@ -7,6 +7,7 @@ import re
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -14,7 +15,7 @@ from sqlalchemy.orm import Session
 from shared.integrations.catalog_announcement import ANNOUNCE_RE, SENDER_MARKERS, pick_cover_image
 from shared.integrations.qiniu_storage import load_qiniu_config, upload_local_file
 from shared.integrations.wechat_cli_core import WechatCliError, run_cli_data
-from shared.integrations.wechat_media import resolve_image_path
+from shared.integrations.wechat_media import is_acceptable_image, resolve_image_path
 from shared.models.chat import Chat
 from shared.models.message import Message
 from shared.integrations.catalog_variants import parse_variant_index_from_announcement
@@ -233,6 +234,14 @@ def _upload_local_ids(
     for lid in local_ids:
         path = resolve_image_path(chat_name, lid)
         if not path:
+            log.warning("配图跳过 local_id=%s: 未解析到本地文件", lid)
+            continue
+        if not is_acceptable_image(path):
+            log.warning(
+                "配图跳过 local_id=%s: 仅缩略图或低清（%s bytes），请在微信中点开原图后再同步",
+                lid,
+                Path(path).stat().st_size if Path(path).is_file() else 0,
+            )
             continue
         try:
             urls.append(upload_local_file(cfg, path))
