@@ -6,7 +6,7 @@
       <scroll-view scroll-x class="chips-scroll" :show-scrollbar="false">
         <view class="chips">
           <view
-            v-for="sub in subscriptions"
+            v-for="sub in sortedSubscriptions"
             :key="sub.chat_id"
             class="chip"
             :class="{ active: selectedIds.includes(sub.chat_id) }"
@@ -102,19 +102,20 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { fetchStatsSummary, fetchSubscriptions } from '@/api/subscription'
 import { reparseStats } from '@/api/stats'
 import { toastApiError } from '@/utils/api-helpers'
 import { formatQuantity } from '@/utils/format-quantity'
-import { chatDisplayName } from '@/utils/chat-display'
+import { chatDisplayName, sortSubscriptionsForFilter } from '@/utils/chat-display'
 import { useStatsFilterStore } from '@/stores/stats-filter'
 import type { DatePreset, StatsSummary, Subscription } from '@/types/business'
 
 const statsFilter = useStatsFilterStore()
 
 const subscriptions = ref<Subscription[]>([])
+const sortedSubscriptions = computed(() => sortSubscriptionsForFilter(subscriptions.value))
 const selectedIds = ref<string[]>([])
 const preset = ref<DatePreset>('today')
 const from = ref(statsFilter.from)

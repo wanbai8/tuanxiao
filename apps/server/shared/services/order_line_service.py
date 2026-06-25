@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
 from decimal import Decimal
 
 from fastapi import HTTPException, status
@@ -121,7 +120,7 @@ class OrderLineService:
         chat_id: uuid.UUID | None = None,
         buyer_nickname: str | None = None,
         product_name: str | None = None,
-        quantity: int | None = None,
+        quantity: float | int | None = None,
         unit: str | None = None,
         remark: str | None = None,
     ) -> OrderLine:
@@ -135,7 +134,7 @@ class OrderLineService:
         if product_name is not None:
             line.product_name = product_name
         if quantity is not None:
-            line.quantity = quantity
+            line.quantity = Decimal(str(quantity))
         if unit is not None:
             line.unit = unit
         if remark is not None:

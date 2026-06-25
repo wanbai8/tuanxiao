@@ -335,16 +335,18 @@ class StatsService:
                         spec = tail
 
         chat_key = "" if merge_across else str(line.chat_id)
+        cover = ""
         if cid and cid in catalogs:
             cat = catalogs[cid]
             display = cat.canonical_name
+            cover = (cat.cover_image or "").strip()
             # 产品库未设多规格时，统一用 canonical 合并
             group_spec = spec if (cat.spec or "").strip() else ""
             group_key = ("c", str(cid), group_spec, unit, chat_key)
         else:
             display = raw_name
             group_key = ("n", raw_name, spec, unit, chat_key)
-        return group_key, display, spec, unit, qty
+        return group_key, display, spec, unit, qty, cover
 
     def _collapse_nested_rows(self, user_id: uuid.UUID, rows: list[dict]) -> list[dict]:
         """无规格拆分时，合并品名包含关系的行（用产品库名或较短品名）。"""
@@ -374,6 +376,8 @@ class StatsService:
                 merged["quantity"] = float(merged["quantity"]) + float(b["quantity"])
                 merged["buyer_count"] = int(merged["buyer_count"]) + int(b["buyer_count"])
                 merged["amount"] = float(merged["amount"]) + float(b["amount"])
+                if not merged.get("cover_image") and b.get("cover_image"):
+                    merged["cover_image"] = b["cover_image"]
             merged["product"] = _pick_display_product(self.db, user_id, names)
             out.append(merged)
         return out
@@ -464,7 +468,7 @@ class StatsService:
         buckets: dict[tuple, dict] = {}
         total = Decimal("0")
         for line in lines:
-            group_key, display, spec, unit, qty = self._resolve_line_group(
+            group_key, display, spec, unit, qty, cover = self._resolve_line_group(
                 user_id, line, catalogs, merge_across=merge_across
             )
             amount = Decimal(line.amount_est or 0)
@@ -473,6 +477,7 @@ class StatsService:
                 buckets[group_key] = {
                     "chat_name": "" if merge_across else chat_names.get(line.chat_id, ""),
                     "product": display,
+                    "cover_image": cover,
                     "spec": spec,
                     "unit": unit,
                     "unit_price": float(line.unit_price or 0),
@@ -484,6 +489,8 @@ class StatsService:
             b["quantity"] += qty
             b["buyers"].add(line.buyer_nickname or "")
             b["amount"] += float(amount)
+            if not b.get("cover_image") and cover:
+                b["cover_image"] = cover
             if float(line.unit_price or 0) > float(b.get("unit_price") or 0):
                 b["unit_price"] = float(line.unit_price or 0)
 
@@ -494,6 +501,7 @@ class StatsService:
                 {
                     "chat_name": b["chat_name"],
                     "product": b["product"],
+                    "cover_image": b.get("cover_image") or "",
                     "spec": b["spec"],
                     "unit": b["unit"],
                     "unit_price": b["unit_price"],

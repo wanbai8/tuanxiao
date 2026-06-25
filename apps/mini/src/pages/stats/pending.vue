@@ -6,11 +6,18 @@
       <scroll-view scroll-x class="chips-scroll" :show-scrollbar="false">
         <view class="chips">
           <view
+            class="chip"
+            :class="{ active: allChatsSelected }"
+            @tap="selectAllChats"
+          >
+            <text>全部</text>
+          </view>
+          <view
             v-for="chip in chatChips"
             :key="chip.id"
             class="chip"
-            :class="{ active: selectedChatIds.includes(chip.id) }"
-            @tap="toggleChat(chip.id)"
+            :class="{ active: isChatSelected(chip.id) }"
+            @tap="selectChat(chip.id)"
           >
             <text>{{ chip.label }}</text>
           </view>
@@ -41,7 +48,7 @@
             <view v-else class="avatar avatar--ph" />
             <view class="buyer-meta">
               <text class="buyer-name">{{ item.buyer_nickname }}</text>
-              <text v-if="showChatName" class="chat-name">{{ item.chat_name }}</text>
+              <text class="chat-name">{{ item.chat_name }}</text>
             </view>
           </view>
           <text class="time">{{ formatTime(item.message_at) }}</text>
@@ -79,7 +86,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { fetchSubscriptions } from '@/api/subscription'
 import { approveOrderLine, deleteOrderLine, fetchPendingOrderLines } from '@/api/stats'
@@ -88,7 +95,7 @@ import { toastApiError } from '@/utils/api-helpers'
 import { resolveAvatarUrl } from '@/utils/avatar'
 import { getPresetRange, pad2 } from '@/utils/date'
 import { formatQuantity } from '@/utils/format-quantity'
-import { chatDisplayName } from '@/utils/chat-display'
+import { chatDisplayName, sortSubscriptionsForFilter } from '@/utils/chat-display'
 
 const loading = ref(true)
 const orders = ref<OrderLine[]>([])
@@ -96,7 +103,19 @@ const total = ref(0)
 const selectedChatIds = ref<string[]>([])
 const chatChips = ref<{ id: string; label: string }[]>([])
 const approvingId = ref('')
-const showChatName = ref(false)
+
+const allChatsSelected = computed(() => {
+  const all = chatChips.value.map((c) => c.id)
+  return (
+    all.length > 0 &&
+    selectedChatIds.value.length === all.length &&
+    all.every((id) => selectedChatIds.value.includes(id))
+  )
+})
+
+function isChatSelected(chatId: string) {
+  return !allChatsSelected.value && selectedChatIds.value.length === 1 && selectedChatIds.value[0] === chatId
+}
 
 const { from, to } = getPresetRange('today')
 
@@ -113,15 +132,16 @@ onPullDownRefresh(async () => {
 })
 
 async function initChips() {
-  const subs = await fetchSubscriptions()
+  const subs = sortSubscriptionsForFilter(await fetchSubscriptions())
+  const validIds = new Set(subs.map((s) => s.chat_id))
   chatChips.value = subs.map((s) => ({
     id: s.chat_id,
     label: chatDisplayName(s),
   }))
+  selectedChatIds.value = selectedChatIds.value.filter((id) => validIds.has(id))
   if (!selectedChatIds.value.length) {
     selectedChatIds.value = subs.map((s) => s.chat_id)
   }
-  showChatName.value = selectedChatIds.value.length !== 1
 }
 
 async function loadList(options?: { silent?: boolean; sync?: boolean }) {
@@ -148,17 +168,15 @@ async function loadList(options?: { silent?: boolean; sync?: boolean }) {
   }
 }
 
-function toggleChat(id: string) {
-  if (selectedChatIds.value.includes(id)) {
-    if (selectedChatIds.value.length <= 1) {
-      uni.showToast({ title: '至少保留一个群', icon: 'none' })
-      return
-    }
-    selectedChatIds.value = selectedChatIds.value.filter((c) => c !== id)
-  } else {
-    selectedChatIds.value.push(id)
-  }
-  showChatName.value = selectedChatIds.value.length !== 1
+function selectChat(id: string) {
+  selectedChatIds.value = [id]
+  loadList()
+}
+
+function selectAllChats() {
+  const all = chatChips.value.map((c) => c.id)
+  if (!all.length) return
+  selectedChatIds.value = [...all]
   loadList()
 }
 

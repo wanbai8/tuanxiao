@@ -44,6 +44,27 @@ def test_parse_at_mention_order():
     assert drafts[0].unit == "份"
 
 
+def test_parse_ge_shared_qty_with_variant_suffix():
+    """包子①、⑦各一份 → 两行，⑦ 须展开为包子⑦（否则会被 prefilter 丢弃）。"""
+    raw = "包子①、⑦各一份"
+    drafts = parse_order_text(raw, "蓝色荷叶")
+    assert len(drafts) == 2
+    by_name = {d.product_name: d for d in drafts}
+    assert by_name["包子①"].quantity == 1
+    assert by_name["包子⑦"].quantity == 1
+    assert by_name["包子①"].unit == "份"
+    assert not is_rules_incomplete(raw, drafts)
+
+
+def test_parse_ge_arabic_variant_suffix():
+    drafts = parse_order_text("酱肉包1、3各2份", "x")
+    assert len(drafts) == 2
+    names = {d.product_name for d in drafts}
+    assert "酱肉包1" in names
+    assert "酱肉包3" in names
+    assert all(d.quantity == 2 for d in drafts)
+
+
 def test_parse_space_separated_multi_item():
     raw = "芒果2斤 菠萝饭两个"
     drafts = parse_order_text(raw, "x")

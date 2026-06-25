@@ -100,6 +100,17 @@ export async function getOrderLine(id: string): Promise<OrderLineBundle | null> 
   }
 }
 
+export async function patchOrderLine(
+  id: string,
+  data: { quantity?: number; unit?: string },
+): Promise<OrderLine> {
+  return request<OrderLine>(`/api/v1/order-lines/${id}`, {
+    method: 'PATCH',
+    auth: true,
+    data,
+  })
+}
+
 export async function saveOrderLine(
   input: OrderLineInput,
   id?: string,

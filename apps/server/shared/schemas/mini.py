@@ -44,6 +44,7 @@ class CreateSubscriptionsRequest(BaseModel):
 class StatsSummaryRowOut(BaseModel):
     chat_name: str
     product: str
+    cover_image: str = ""
     spec: str = ""
     unit: str = "份"
     unit_price: float = 0
@@ -133,7 +134,7 @@ class OrderLineUpdate(BaseModel):
     chat_id: str | None = None
     buyer_nickname: str | None = None
     product_name: str | None = None
-    quantity: int | None = Field(default=None, ge=1, le=9999)
+    quantity: float | None = Field(default=None, gt=0, le=99999)
     unit: str | None = None
     remark: str | None = None
 

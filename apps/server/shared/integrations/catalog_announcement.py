@@ -28,12 +28,13 @@ PRODUCT_KEYWORDS: dict[str, list[str]] = {
     "李子": ["李子", "五月脆"],
     "芒果": ["芒果", "蜜芒", "太阳蜜"],
     "黄焖鸡": ["黄焖鸡", "辣子鸡", "沾益"],
-    "叉烧包": ["叉烧包", "破酥"],
+    "叉烧包": ["叉烧包"],
     "回饼": ["回饼", "冬瓜"],
     "西瓜": ["西瓜", "厚尊"],
     "粽子": ["粽子"],
     "小香粽": ["小香粽", "香粽"],
-    "鲜肉包": ["鲜肉包", "鲜肉馅", "世馨", "世鑫", "破酥包"],
+    "鲜肉包": ["鲜肉包", "鲜肉馅", "世馨", "世鑫", "破酥包", "破酥", "酱肉包", "招牌酱肉"],
+    "破酥包": ["破酥包", "破酥", "世馨", "酱肉包", "招牌酱肉", "麻辣牛肉包", "香菇包"],
     "蒜蓉酥皮鸡脚": ["蒜蓉酥皮", "蒜蓉虎皮", "虎皮鸡脚", "酥皮鸡脚", "蒜蓉"],
     "鹅掌": ["鹅掌", "卤鹅", "富民卤鹅", "富民"],
 }
@@ -78,7 +79,8 @@ class ParsedAnnouncement:
 # 品名 → 至少命中其一才视为匹配（避免「卤鹅」误配鹅掌等）
 STRICT_MATCH_KEYWORDS: dict[str, list[str]] = {
     "鹅掌": ["鹅掌", "富民", "富民卤鹅"],
-    "鲜肉包": ["鲜肉包", "鲜肉馅", "鲜肉"],
+    "鲜肉包": ["鲜肉包", "世馨", "世馨破酥", "破酥包", "破酥", "酱肉包", "招牌酱肉"],
+    "破酥包": ["破酥包", "世馨破酥", "世馨", "破酥", "酱肉包"],
     # 董家湾系列：必须命中具体口味，不能仅靠店名
     "混合卷粉": ["混合"],
     "香菇卷粉": ["香菇"],
@@ -128,6 +130,13 @@ def extract_announcement_product_title(text: str) -> str:
     return ""
 
 
+# 开团标题与 catalog 品名不一致时的桥接（如「世馨破酥包」→ 鲜肉包/破酥包）
+TITLE_PRODUCT_BRIDGE: dict[str, list[str]] = {
+    "鲜肉包": ["世馨", "破酥", "破酥包", "酱肉包", "招牌酱肉"],
+    "破酥包": ["世馨", "破酥", "破酥包", "酱肉包"],
+}
+
+
 def announcement_matches_product(announce_title: str, product_name: str) -> bool:
     """订单品名是否属于该开团公告（含「普洱面包原味」↔「普洱医院大面包」）。"""
     a = _clean_alias(announce_title)
@@ -136,6 +145,9 @@ def announcement_matches_product(announce_title: str, product_name: str) -> bool
         return False
     if a in p or p in a:
         return True
+    for kw in TITLE_PRODUCT_BRIDGE.get(product_name, []):
+        if kw in a or kw in announce_title:
+            return True
     n = min(len(a), len(p))
     for size in range(n, 1, -1):
         for i in range(len(a) - size + 1):

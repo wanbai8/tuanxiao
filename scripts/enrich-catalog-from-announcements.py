@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 import uuid
 from dataclasses import dataclass
@@ -31,6 +32,7 @@ from shared.integrations.catalog_announcement import (
     pick_cover_image,
     product_in_text,
 )
+from shared.integrations.catalog_variants import _MARKER_CHAR
 from shared.integrations.qiniu_storage import QiniuNotConfiguredError, load_qiniu_config, upload_local_file
 from shared.integrations.wechat_media import resolve_image_path
 from shared.integrations.wechat_cli_core import run_cli_data
@@ -48,6 +50,39 @@ class TimelineItem:
     content: str
     local_id: int | None
     sender: str
+    chat: str = ""
+
+
+_VARIANT_MARKER_RE = re.compile(_MARKER_CHAR)
+
+
+def load_subscribed_chats(db, user_id: uuid.UUID) -> list[str]:
+    from shared.models.chat import Chat
+    from shared.models.subscription import ChatSubscription
+
+    rows = db.execute(
+        select(Chat.name)
+        .join(ChatSubscription, ChatSubscription.chat_id == Chat.id)
+        .where(ChatSubscription.user_id == user_id, ChatSubscription.enabled.is_(True))
+        .order_by(ChatSubscription.short_name, Chat.name)
+    ).scalars()
+    return [n for n in rows if n]
+
+
+def merge_timelines(chats: list[str], limit: int) -> list[TimelineItem]:
+    merged: list[TimelineItem] = []
+    for chat in chats:
+        for item in load_timeline(chat, limit=limit):
+            merged.append(TimelineItem(**{**item.__dict__, "chat": chat}))
+    merged.sort(key=lambda x: x.sent_at)
+    return merged
+
+
+def detail_from_announcement(ann: TimelineItem, parsed) -> str:
+    """有编号口味表时保留完整公告原文，便于解析包子①⑦。"""
+    if _VARIANT_MARKER_RE.search(ann.content):
+        return ann.content.strip()
+    return parsed.detail
 
 
 def parse_time(raw: dict) -> datetime | None:
@@ -129,9 +164,11 @@ def find_best_announcement(
             continue
         img_count = count_nearby_images(i)
         is_summary = is_summary_announcement(item.content)
-        # 优先：有图 > 非汇总 > 文本更长 > 时间更新
+        has_variants = bool(_VARIANT_MARKER_RE.search(item.content))
+        # 优先：有编号口味表 > 有图 > 非汇总 > 文本更长 > 时间更新
         score = (
-            img_count * 1000
+            (2000 if has_variants else 0)
+            + img_count * 1000
             + (0 if is_summary else 500)
             + min(len(item.content), 400)
             + i
@@ -219,7 +256,8 @@ def should_update_field(current: str | float | list | None, new_val, *, force: b
 def main() -> int:
     parser = argparse.ArgumentParser(description="从开团公告完善产品库")
     parser.add_argument("--user-id", default=USER_XIAOMAO)
-    parser.add_argument("--chat", default=PRIMARY_CHAT)
+    parser.add_argument("--chat", help="指定群名（默认 2 群；与 --all-chats 互斥）")
+    parser.add_argument("--all-chats", action="store_true", help="合并所有已订阅群的时间线")
     parser.add_argument("--product", help="仅处理指定品名")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--force", action="store_true", help="覆盖已有字段")
@@ -252,8 +290,21 @@ def main() -> int:
             print("无匹配产品")
             return 1
 
-        print(f"加载群时间线: {args.chat}")
-        timeline = load_timeline(args.chat, limit=args.limit)
+        if args.all_chats:
+            chats = load_subscribed_chats(db, user_id)
+            if not chats:
+                print("无已订阅群")
+                return 1
+            print(f"加载 {len(chats)} 个群时间线: {', '.join(chats)}")
+            timeline = merge_timelines(chats, limit=args.limit)
+            image_chat = args.chat or chats[0]
+        else:
+            chat = args.chat or PRIMARY_CHAT
+            print(f"加载群时间线: {chat}")
+            timeline = load_timeline(chat, limit=args.limit)
+            for item in timeline:
+                item.chat = chat
+            image_chat = chat
         svc = CatalogService(db)
         updated = 0
 
@@ -315,7 +366,7 @@ def main() -> int:
             image_paths = []
             for img in image_items:
                 if img.local_id is not None:
-                    p = find_image_path(args.chat, img.local_id)
+                    p = find_image_path(img.chat or image_chat, img.local_id)
                     if p:
                         image_paths.append(p)
 
@@ -341,8 +392,8 @@ def main() -> int:
             if not args.images_only:
                 if should_update_field(row.short_desc, parsed.short_desc, force=args.force):
                     body["short_desc"] = parsed.short_desc
-                if should_update_field(row.detail, parsed.detail, force=args.force):
-                    body["detail"] = parsed.detail
+                if should_update_field(row.detail, detail_from_announcement(ann, parsed), force=args.force):
+                    body["detail"] = detail_from_announcement(ann, parsed)
                 if should_update_field(row.spec, parsed.spec, force=args.force):
                     body["spec"] = parsed.spec
                 if parsed.unit_price and should_update_field(float(row.unit_price or 0), parsed.unit_price, force=args.force):
@@ -357,7 +408,7 @@ def main() -> int:
                 if args.dry_run:
                     image_urls = [f"file://{p}" for p in image_paths]
                 else:
-                    image_urls = upload_images(qiniu_cfg, args.chat, image_items)
+                    image_urls = upload_images(qiniu_cfg, image_chat, image_items)
 
             if image_urls:
                 cover = pick_cover_image(name, image_urls, announcement_text=ann.content)

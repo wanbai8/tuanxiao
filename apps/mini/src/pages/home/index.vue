@@ -73,7 +73,18 @@
           class="table-row row"
           @tap="goOrders(row.product)"
         >
-          <text class="cell product wrap">{{ row.product }}</text>
+          <view class="cell product product-cell">
+            <image
+              v-if="row.cover_image"
+              class="product-thumb"
+              :src="row.cover_image"
+              mode="aspectFill"
+            />
+            <view v-else class="product-thumb product-thumb--ph">
+              <text class="product-thumb-letter">{{ row.product.slice(0, 1) }}</text>
+            </view>
+            <text class="product-name">{{ row.product }}</text>
+          </view>
           <text class="cell num qty">{{ formatQuantity(row.quantity, row.unit) }}</text>
           <text class="cell num">{{ row.buyer_count }}</text>
         </view>
@@ -366,7 +377,7 @@ function formatIncome(n: number): string {
 
 .row {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
 }
 
 .table-head {
@@ -380,6 +391,7 @@ function formatIncome(n: number): string {
   font-size: 24rpx;
   color: $color-text;
   border-top: 1rpx solid $color-border;
+  min-height: 80rpx;
 
   &:active {
     background: $color-primary-light;
@@ -393,7 +405,7 @@ function formatIncome(n: number): string {
 
 .cell {
   flex: 1;
-  padding: 16rpx 12rpx;
+  padding: 20rpx 12rpx;
   min-width: 100rpx;
   box-sizing: border-box;
 
@@ -401,9 +413,19 @@ function formatIncome(n: number): string {
     flex: 2.2;
   }
 
+  &.product-cell {
+    display: flex;
+    align-items: center;
+    gap: 12rpx;
+    min-height: 80rpx;
+  }
+
   &.num {
     flex: 0.9;
     text-align: right;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
   }
 
   &.qty {
@@ -416,6 +438,33 @@ function formatIncome(n: number): string {
     white-space: normal;
     word-break: break-all;
   }
+}
+
+.product-thumb {
+  width: 48rpx;
+  height: 48rpx;
+  border-radius: 8rpx;
+  flex-shrink: 0;
+  background: $color-bg;
+}
+
+.product-thumb--ph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(145deg, $color-primary-light, #fff);
+}
+
+.product-thumb-letter {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: $color-primary;
+}
+
+.product-name {
+  flex: 1;
+  line-height: 1.4;
+  word-break: break-all;
 }
 
 .footer-link {

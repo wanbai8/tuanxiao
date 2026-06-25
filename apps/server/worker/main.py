@@ -9,6 +9,7 @@ import time
 from analyzer.pipeline import AnalyzerPipeline
 from collector.service import CollectorService
 from shared.db.session import get_session_factory
+from shared.services.catalog_sync_service import CatalogSyncService
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("worker")
@@ -27,6 +28,20 @@ def run_cycle(*, use_llm: bool) -> None:
         )
         for err in collect.errors:
             log.warning("采集 %s", err)
+
+        sync = CatalogSyncService(db).process_recent_announcements()
+        if sync.scanned:
+            log.info(
+                "产品库同步 scanned=%s matched=%s updated=%s listings=%s aliases=%s skipped=%s",
+                sync.scanned,
+                sync.matched,
+                sync.products_updated,
+                sync.listings_created,
+                sync.aliases_added,
+                sync.skipped,
+            )
+        for err in sync.errors:
+            log.warning("产品库同步 %s", err)
 
         pipe = AnalyzerPipeline(db, use_llm_fallback=use_llm)
         missed = pipe.requeue_missed_orders()

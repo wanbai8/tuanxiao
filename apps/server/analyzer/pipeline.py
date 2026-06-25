@@ -414,7 +414,40 @@ class AnalyzerPipeline:
             if not is_plausible_order_line(name, qty, msg.content):
                 continue
             out.append(d)
-        return out
+        return self._apply_catalog_variants(msg, out)
+
+    def _apply_catalog_variants(self, msg: Message, drafts: list) -> list:
+        from dataclasses import replace
+
+        from shared.integrations.catalog_variants import resolve_draft_product_names
+
+        owner_id = self._primary_subscriber(msg.chat_id)
+        if not owner_id or not drafts:
+            return drafts
+        names = [(d.product_name or "").strip() for d in drafts if (d.product_name or "").strip()]
+        mapping = resolve_draft_product_names(
+            self.db,
+            owner_id,
+            msg.chat_id,
+            before=msg.sent_at,
+            product_names=names,
+        )
+        if not mapping:
+            return drafts
+        result = []
+        for d in drafts:
+            raw = (d.product_name or "").strip()
+            resolved = mapping.get(raw)
+            if resolved:
+                conf = float(getattr(d, "confidence", 0.85))
+                d = replace(
+                    d,
+                    product_name=resolved,
+                    confidence=min(0.96, max(conf, 0.9)),
+                    needs_review=False,
+                )
+            result.append(d)
+        return result
 
     def _prefer_rules_drafts(self, msg: Message, buyer: str, llm_drafts: list) -> list:
         """LLM 常把空格多品合并；规则能拆全时以规则为准。"""

@@ -23,3 +23,16 @@ export function chatDisplayName(item: {
   if (short) return short
   return fallbackShortName(item.name)
 }
+
+export function compareChatDisplayName(
+  a: { name: string; short_name?: string; display_name?: string },
+  b: { name: string; short_name?: string; display_name?: string },
+): number {
+  return chatDisplayName(a).localeCompare(chatDisplayName(b), 'zh-CN')
+}
+
+export function sortSubscriptionsForFilter<
+  T extends { name: string; short_name?: string; display_name?: string },
+>(items: T[]): T[] {
+  return [...items].sort(compareChatDisplayName)
+}

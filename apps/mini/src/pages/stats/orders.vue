@@ -15,11 +15,18 @@
       <scroll-view scroll-x class="chips-scroll" :show-scrollbar="false">
         <view class="chips">
           <view
+            class="chip"
+            :class="{ active: allChatsSelected }"
+            @tap="selectAllChats"
+          >
+            <text>全部</text>
+          </view>
+          <view
             v-for="chip in chatChips"
             :key="chip.id"
             class="chip"
-            :class="{ active: selectedChatIds.includes(chip.id) }"
-            @tap="toggleChat(chip.id)"
+            :class="{ active: isChatSelected(chip.id) }"
+            @tap="selectChat(chip.id)"
           >
             <text>{{ chip.label }}</text>
           </view>
@@ -93,7 +100,7 @@
               <view v-else class="avatar avatar--ph" />
               <view class="buyer-meta">
                 <text class="buyer-name">{{ item.buyer_nickname }}</text>
-                <text v-if="showChatName" class="chat-name">{{ item.chat_name }}</text>
+                <text class="chat-name">{{ item.chat_name }}</text>
               </view>
             </view>
             <text class="time">{{ formatTime(item.message_at) }}</text>
@@ -103,25 +110,57 @@
             <text class="quote">{{ item.raw_text || '（无原文）' }}</text>
           </view>
 
-          <view class="info-row">
+          <view class="info-row" :class="{ 'info-row--editing': editingId === item.id }">
             <text class="info-product">{{ item.product_name }}</text>
-            <text class="info-qty">{{ formatQuantity(item.quantity, item.unit) }}</text>
-            <text class="info-conf" :class="item.confidence">
-              {{ confidenceLabel(item.confidence) }} {{ confidencePercent(item) }}%
-            </text>
+            <view v-if="editingId === item.id" class="inline-edit" @tap.stop>
+              <view class="stepper">
+                <text class="step-btn" @tap="changeEditQty(-1)">−</text>
+                <input
+                  v-model="editDraft.quantity"
+                  class="qty-input"
+                  type="digit"
+                  @tap.stop
+                />
+                <text class="step-btn" @tap="changeEditQty(1)">+</text>
+              </view>
+              <input
+                v-model="editDraft.unit"
+                class="unit-input"
+                placeholder="单位"
+                @tap.stop
+              />
+            </view>
+            <template v-else>
+              <text class="info-qty">{{ formatQuantity(item.quantity, item.unit) }}</text>
+              <text class="info-conf" :class="item.confidence">
+                {{ confidenceLabel(item.confidence) }} {{ confidencePercent(item) }}%
+              </text>
+            </template>
           </view>
 
           <view class="actions">
-            <button
-              v-if="needsReview(item)"
-              class="btn-approve"
-              :loading="approvingId === item.id"
-              @tap="confirmApprove(item)"
-            >
-              确认无误
-            </button>
-            <button class="btn-secondary" @tap="openEdit(item)">编辑</button>
-            <button class="btn-danger" @tap="confirmDelete(item)">删除</button>
+            <template v-if="editingId === item.id">
+              <button
+                class="btn-approve"
+                :loading="savingId === item.id"
+                @tap="saveInlineEdit(item)"
+              >
+                保存
+              </button>
+              <button class="btn-secondary" @tap="cancelInlineEdit">取消</button>
+            </template>
+            <template v-else>
+              <button
+                v-if="needsReview(item)"
+                class="btn-approve"
+                :loading="approvingId === item.id"
+                @tap="confirmApprove(item)"
+              >
+                确认无误
+              </button>
+              <button class="btn-secondary" @tap="startInlineEdit(item)">编辑</button>
+              <button class="btn-danger" @tap="confirmDelete(item)">删除</button>
+            </template>
           </view>
         </view>
       </template>
@@ -142,14 +181,16 @@ import {
   approveOrderLine,
   deleteOrderLine,
   fetchOrderLines,
+  patchOrderLine,
   regenerateStats,
 } from '@/api/stats'
 import { useStatsFilterStore } from '@/stores/stats-filter'
 import type { OrderLine } from '@/types/business'
+import { toastApiError } from '@/utils/api-helpers'
 import { resolveAvatarUrl } from '@/utils/avatar'
 import { pad2 } from '@/utils/date'
 import { formatQuantity } from '@/utils/format-quantity'
-import { chatDisplayName } from '@/utils/chat-display'
+import { chatDisplayName, sortSubscriptionsForFilter } from '@/utils/chat-display'
 
 const statsFilter = useStatsFilterStore()
 
@@ -165,6 +206,9 @@ const product = ref(statsFilter.product)
 const productOptions = ref<string[]>(['全部商品'])
 const chatChips = ref<{ id: string; label: string }[]>([])
 const approvingId = ref('')
+const editingId = ref('')
+const savingId = ref('')
+const editDraft = ref({ quantity: '1', unit: '份' })
 type SortKey = 'time' | 'confidence'
 const sortBy = ref<SortKey>('time')
 const sortDir = ref<'asc' | 'desc'>('desc')
@@ -178,7 +222,18 @@ const productLabel = computed(() => product.value || '全部商品')
 
 const buyerCount = computed(() => new Set(orders.value.map((o) => o.buyer_nickname)).size)
 
-const showChatName = computed(() => selectedChatIds.value.length !== 1)
+const allChatsSelected = computed(() => {
+  const all = chatChips.value.map((c) => c.id)
+  return (
+    all.length > 0 &&
+    selectedChatIds.value.length === all.length &&
+    all.every((id) => selectedChatIds.value.includes(id))
+  )
+})
+
+function isChatSelected(chatId: string) {
+  return !allChatsSelected.value && selectedChatIds.value.length === 1 && selectedChatIds.value[0] === chatId
+}
 
 function confidenceScore(item: OrderLine) {
   if (typeof item.confidence_score === 'number') return item.confidence_score
@@ -243,8 +298,10 @@ onLoad((query) => {
 })
 
 onShow(() => {
-  initChips()
-  loadOrders()
+  void (async () => {
+    await initChips()
+    await loadOrders()
+  })()
 })
 
 onPullDownRefresh(async () => {
@@ -256,18 +313,35 @@ onPullDownRefresh(async () => {
 })
 
 async function initChips() {
-  const subs = await fetchSubscriptions()
+  const subs = sortSubscriptionsForFilter(await fetchSubscriptions())
+  const validIds = new Set(subs.map((s) => s.chat_id))
   chatChips.value = subs.map((s) => ({
     id: s.chat_id,
     label: chatDisplayName(s),
   }))
+  selectedChatIds.value = selectedChatIds.value.filter((id) => validIds.has(id))
   if (!selectedChatIds.value.length) {
     selectedChatIds.value = subs.map((s) => s.chat_id)
   }
 }
 
+function selectChat(id: string) {
+  selectedChatIds.value = [id]
+  statsFilter.setChatIds([id])
+  loadOrders()
+}
+
+function selectAllChats() {
+  const all = chatChips.value.map((c) => c.id)
+  if (!all.length) return
+  selectedChatIds.value = [...all]
+  statsFilter.setChatIds([...all])
+  loadOrders()
+}
+
 async function loadOrders(options?: { silent?: boolean }) {
   if (!options?.silent) loading.value = true
+  editingId.value = ''
   try {
     const res = await fetchOrderLines({
       chat_ids: selectedChatIds.value,
@@ -319,20 +393,6 @@ function confidenceLabel(c: OrderLine['confidence']) {
 
 function confidencePercent(item: OrderLine) {
   return Math.round(confidenceScore(item) * 100)
-}
-
-function toggleChat(id: string) {
-  if (selectedChatIds.value.includes(id)) {
-    if (selectedChatIds.value.length <= 1) {
-      uni.showToast({ title: '至少保留一个群', icon: 'none' })
-      return
-    }
-    selectedChatIds.value = selectedChatIds.value.filter((c) => c !== id)
-  } else {
-    selectedChatIds.value.push(id)
-  }
-  statsFilter.setChatIds([...selectedChatIds.value])
-  loadOrders()
 }
 
 function onProductChange(e: { detail: { value: string | number } }) {
@@ -400,8 +460,53 @@ async function handleRegenerate() {
   }
 }
 
-function openEdit(item: OrderLine) {
-  uni.navigateTo({ url: `/pages/stats/order-edit?id=${item.id}` })
+function startInlineEdit(item: OrderLine) {
+  editingId.value = item.id
+  const q = item.quantity
+  editDraft.value = {
+    quantity: Number.isInteger(q) ? String(q) : String(parseFloat(Number(q).toFixed(3))),
+    unit: item.unit?.trim() || '份',
+  }
+}
+
+function cancelInlineEdit() {
+  editingId.value = ''
+}
+
+function changeEditQty(delta: number) {
+  const cur = parseFloat(String(editDraft.value.quantity))
+  const base = Number.isFinite(cur) ? cur : 0
+  const next = Math.max(0.001, base + delta)
+  editDraft.value.quantity = Number.isInteger(next) ? String(next) : String(parseFloat(next.toFixed(3)))
+}
+
+async function saveInlineEdit(item: OrderLine) {
+  const q = parseFloat(String(editDraft.value.quantity))
+  if (!Number.isFinite(q) || q <= 0) {
+    uni.showToast({ title: '请输入有效数量', icon: 'none' })
+    return
+  }
+  const unit = (editDraft.value.unit || '份').trim()
+  if (!unit) {
+    uni.showToast({ title: '请输入单位', icon: 'none' })
+    return
+  }
+  savingId.value = item.id
+  try {
+    const updated = await patchOrderLine(item.id, { quantity: q, unit })
+    const idx = orders.value.findIndex((o) => o.id === item.id)
+    if (idx >= 0) {
+      orders.value[idx] = { ...orders.value[idx], ...updated }
+    }
+    statsStale.value = true
+    statsFilter.setStatsStale(true)
+    editingId.value = ''
+    uni.showToast({ title: '已保存', icon: 'success' })
+  } catch (e) {
+    toastApiError(e, '保存失败')
+  } finally {
+    savingId.value = ''
+  }
 }
 
 function openCreate() {
@@ -702,6 +807,17 @@ function openCreate() {
   padding: 16rpx 0;
   border-top: 1rpx solid $color-border;
   border-bottom: 1rpx solid $color-border;
+
+  &--editing {
+    flex-wrap: wrap;
+    border-bottom-color: rgba($color-primary, 0.25);
+    background: rgba($color-primary-light, 0.35);
+    margin-left: -8rpx;
+    margin-right: -8rpx;
+    padding-left: 8rpx;
+    padding-right: 8rpx;
+    border-radius: 12rpx;
+  }
 }
 
 .info-product {
@@ -745,6 +861,56 @@ function openCreate() {
     color: $trust-danger;
     font-weight: 600;
   }
+}
+
+.inline-edit {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12rpx;
+  min-width: 0;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+
+.step-btn {
+  width: 52rpx;
+  height: 52rpx;
+  line-height: 52rpx;
+  text-align: center;
+  background: #fff;
+  border-radius: 8rpx;
+  font-size: 30rpx;
+  color: $color-primary;
+  border: 1rpx solid $color-border;
+}
+
+.qty-input {
+  width: 88rpx;
+  height: 52rpx;
+  text-align: center;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: $color-danger;
+  background: #fff;
+  border-radius: 8rpx;
+  border: 1rpx solid $color-border;
+}
+
+.unit-input {
+  width: 100rpx;
+  height: 52rpx;
+  padding: 0 12rpx;
+  font-size: 26rpx;
+  text-align: center;
+  background: #fff;
+  border-radius: 8rpx;
+  border: 1rpx solid $color-border;
 }
 
 .actions {

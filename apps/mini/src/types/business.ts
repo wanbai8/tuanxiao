@@ -12,6 +12,7 @@ export interface Subscription {
 export interface StatsSummaryRow {
   chat_name: string
   product: string
+  cover_image?: string
   spec: string
   unit: string
   unit_price: number

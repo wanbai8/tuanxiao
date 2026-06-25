@@ -12,6 +12,8 @@ from analyzer.cancel import is_cancel_message
 _SEGMENT_SPLIT = re.compile(r"[，,]+")  # 顿号「、」用于连接商品，不拆段
 _TAIL_RE = re.compile(rf"^(?P<product>.+?)(?P<qty_raw>{QTY})(?P<unit>{UNITS})$")
 _HEAD_RE = re.compile(rf"^(?P<qty_raw>{QTY})(?P<unit>{UNITS})(?P<product>.+)$")
+_CIRCLED_DIGIT = r"[\u2460-\u2473]"
+_VARIANT_ONLY = re.compile(rf"^(?:{_CIRCLED_DIGIT}|[①②③④⑤⑥⑦⑧⑨⑩]|\d+)$")
 _GE_RE = re.compile(rf"^(?P<products>.+?)各(?P<qty_raw>{QTY})(?P<unit>{UNITS})$")
 _CONCAT_RE = re.compile(r"([\u4e00-\u9fa5A-Za-z·\d]+?)(\d+)(?=[\u4e00-\u9fa5A-Za-z·]|$)")
 _BARE_END_RE = re.compile(r"^(.+?)(\d+)$")
@@ -168,14 +170,14 @@ def _parse_segment_flat(seg: str, buyer: str) -> list[RuleOrderDraft]:
 
     m = _GE_RE.match(seg)
     if m:
-        names = re.split(r"[、,，]", m.group("products"))
+        names = _expand_shared_qty_products(re.split(r"[、,，]", m.group("products")))
         qty = _parse_qty(m.group("qty_raw"))
         unit = _normalize_unit(m.group("unit"))
         if qty and unit:
             return [
                 _draft(buyer, n.strip(), qty, unit, 0.85, False)
                 for n in names
-                if n.strip() and len(n.strip()) >= 1
+                if n.strip() and len(n.strip()) >= 2
             ]
 
     # 商品 1 份（数字与单位之间多空格）
@@ -210,6 +212,30 @@ def _parse_segment_flat(seg: str, buyer: str) -> list[RuleOrderDraft]:
         return [_draft(buyer, m.group(1).strip(), float(m.group(2)), "份", 0.75, True)]
 
     return []
+
+
+def _product_base_prefix(name: str) -> str:
+    """包子① → 包子；无编号后缀则返回整名。"""
+    m = re.match(rf"^(.+?)(?:{_CIRCLED_DIGIT}|[①②③④⑤⑥⑦⑧⑨⑩]|\d+)$", name.strip())
+    return m.group(1) if m else name.strip()
+
+
+def _expand_shared_qty_products(names: list[str]) -> list[str]:
+    """包子①、⑦各一份 → [包子①, 包子⑦]（省略共用的品名前缀）。"""
+    cleaned = [n.strip() for n in names if n and n.strip()]
+    if not cleaned:
+        return []
+    base = _product_base_prefix(cleaned[0])
+    out: list[str] = [cleaned[0]]
+    for part in cleaned[1:]:
+        if _VARIANT_ONLY.match(part) and base:
+            out.append(f"{base}{part}")
+        else:
+            out.append(part)
+            maybe_base = _product_base_prefix(part)
+            if maybe_base and maybe_base != part:
+                base = maybe_base
+    return out
 
 
 def _normalize_unit(unit: str) -> str:
