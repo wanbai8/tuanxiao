@@ -98,12 +98,16 @@ class SyncService:
         pending_after_collect = self._pending_count(resolved)
         if run_analyze and (pending_after_collect > 0 or inserted > 0):
             ran_analyze = True
+            # ponytail: 积压时单次多消化，避免用户反复点查询数字阶梯上涨
+            effective_limit = analyze_limit
+            if pending_after_collect > analyze_limit:
+                effective_limit = min(pending_after_collect, 500)
             pipe = AnalyzerPipeline(
                 self.db,
                 use_llm_fallback=llm_on,
                 requeue_recent_on_run=llm_on,
             )
-            analyze_result = pipe.process_pending(limit=analyze_limit, chat_ids=resolved)
+            analyze_result = pipe.process_pending(limit=effective_limit, chat_ids=resolved)
             parsed = analyze_result.parsed
             order_lines = analyze_result.order_lines
             if analyze_result.failed:

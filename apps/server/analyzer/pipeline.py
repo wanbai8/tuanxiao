@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from analyzer.cancel import (
@@ -180,6 +180,7 @@ class AnalyzerPipeline:
             .where(Message.parse_status == "pending")
             .order_by(Message.sent_at.asc())
             .limit(limit)
+            .with_for_update(skip_locked=True)
         )
         if chat_ids:
             q = q.where(Message.chat_id.in_(chat_ids))
@@ -199,12 +200,17 @@ class AnalyzerPipeline:
                     skipped += 1
                 elif status == "failed":
                     failed += 1
+                self.db.commit()
             except Exception as exc:
+                self.db.rollback()
                 log.warning("解析失败 msg=%s: %s", msg.id, exc)
                 msg.parse_status = "failed"
                 failed += 1
+                try:
+                    self.db.commit()
+                except Exception:
+                    self.db.rollback()
 
-        self.db.commit()
         for uid in touched_users:
             self.stats.mark_stale(uid)
         return AnalyzerRunResult(
@@ -774,15 +780,35 @@ def run_reparse_pending_in_thread(
     db = get_session_factory()()
     try:
         pipe = AnalyzerPipeline(db, use_llm_fallback=True)
-        limit = min(max(queued, 50), 2000)
-        result = pipe.process_pending(limit=limit, chat_ids=chat_ids)
+        total_parsed = 0
+        total_lines = 0
+        for batch in range(100):
+            pending = int(
+                db.execute(
+                    select(func.count())
+                    .select_from(Message)
+                    .where(
+                        Message.chat_id.in_(chat_ids),
+                        Message.parse_status == "pending",
+                    )
+                ).scalar_one()
+                or 0
+            )
+            if pending == 0:
+                break
+            limit = min(max(pending, 50), 2000)
+            result = pipe.process_pending(limit=limit, chat_ids=chat_ids)
+            total_parsed += result.parsed
+            total_lines += result.order_lines
+            if result.scanned == 0:
+                break
         StatsService(db).mark_stale(user_id)
         log.info(
             "后台重跑解析完成 user=%s queued=%s parsed=%s lines=%s",
             user_id,
             queued,
-            result.parsed,
-            result.order_lines,
+            total_parsed,
+            total_lines,
         )
     except Exception:
         log.exception("后台重跑解析失败 user=%s chats=%s", user_id, len(chat_ids))

@@ -204,10 +204,12 @@ async def stats_summary(
     pending = StatsService(db).pending_review_count(
         user.id, ids, d_from, d_to, published_on=published_on
     )
+    parse_pending = StatsService(db).pending_parse_count(user.id, ids)
     return StatsSummaryOut(
         rows=[StatsSummaryRowOut(**r) for r in rows],
         total_amount=total,
         pending_review_count=pending,
+        parse_pending_count=parse_pending,
         sync=_sync_out(sync_result) if sync_result else None,
     )
 

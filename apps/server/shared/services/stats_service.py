@@ -633,6 +633,22 @@ class StatsService:
         result = self._collapse_nested_rows(user_id, result)
         return result, float(total)
 
+    def pending_parse_count(self, user_id: uuid.UUID, chat_ids: list[uuid.UUID]) -> int:
+        ids = self._resolve_chat_ids(user_id, chat_ids)
+        if not ids:
+            return 0
+        return int(
+            self.db.execute(
+                select(func.count())
+                .select_from(Message)
+                .where(
+                    Message.chat_id.in_(ids),
+                    Message.parse_status == "pending",
+                )
+            ).scalar_one()
+            or 0
+        )
+
     def order_lines(
         self,
         user_id: uuid.UUID,

@@ -60,6 +60,11 @@
       </view>
     </view>
 
+    <view v-if="queried && (result.parse_pending_count ?? 0) > 0" class="parse-banner card">
+      <text>还有 {{ result.parse_pending_count }} 条消息解析中，数字可能不完整</text>
+      <text class="parse-link" @tap="refreshWhileParsing">刷新</text>
+    </view>
+
     <view v-if="queried && (result.pending_review_count ?? 0) > 0" class="pending-banner card" @tap="goPending">
       <text>另有 {{ result.pending_review_count }} 条待人工确认</text>
       <text class="pending-link">去处理 ›</text>
@@ -224,6 +229,13 @@ async function runQuery(options?: { silent?: boolean; sync?: boolean }) {
         icon: 'none',
       })
     }
+    if ((data.parse_pending_count ?? 0) > 0 && !options?.silent) {
+      uni.showToast({
+        title: `解析中 ${data.parse_pending_count} 条，稍后刷新`,
+        icon: 'none',
+        duration: 2500,
+      })
+    }
   } catch (e) {
     toastApiError(e, '查询失败')
   } finally {
@@ -233,10 +245,19 @@ async function runQuery(options?: { silent?: boolean; sync?: boolean }) {
 }
 
 async function pollAfterReparse() {
-  for (let i = 0; i < 12; i++) {
-    await new Promise((r) => setTimeout(r, 10_000))
+  for (let i = 0; i < 60; i++) {
+    await new Promise((r) => setTimeout(r, 5_000))
     await runQuery({ silent: true, sync: false })
+    if ((result.value.parse_pending_count ?? 0) === 0) {
+      uni.showToast({ title: '解析完成', icon: 'success' })
+      return
+    }
   }
+  uni.showToast({ title: '仍在后台解析，可稍后再查', icon: 'none' })
+}
+
+function refreshWhileParsing() {
+  void runQuery({ silent: false, sync: false })
 }
 
 function handleReset() {
@@ -515,6 +536,23 @@ function goExport() {
   &:active {
     opacity: 0.85;
   }
+}
+
+.parse-banner {
+  margin-top: 20rpx;
+  padding: 24rpx 28rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 26rpx;
+  color: #b8860b;
+  background: #fffbf0;
+  border: 1rpx solid rgba(#b8860b, 0.25);
+}
+
+.parse-link {
+  color: $color-primary;
+  flex-shrink: 0;
 }
 
 .pending-link {

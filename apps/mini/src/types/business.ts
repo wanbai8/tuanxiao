@@ -38,6 +38,8 @@ export interface StatsSummary {
   rows: StatsSummaryRow[]
   total_amount: number
   pending_review_count?: number
+  /** 群内仍有待机器解析的消息数 */
+  parse_pending_count?: number
   sync?: StatsSyncMeta | null
 }
 
