@@ -683,6 +683,19 @@ class AnalyzerPipeline:
             )
             if key in seen:
                 continue
+            dup = self.db.execute(
+                select(OrderLine.id).where(
+                    OrderLine.message_id == msg.id,
+                    OrderLine.deleted_at.is_(None),
+                    OrderLine.buyer_nickname == (d.buyer_nickname or msg.sender_nickname),
+                    OrderLine.product_name == product_name,
+                    OrderLine.spec == line_spec,
+                    OrderLine.quantity == qty_val,
+                    OrderLine.unit == unit,
+                ).limit(1)
+            ).first()
+            if dup:
+                continue
             seen.add(key)
 
             conf_val = float(getattr(d, "confidence", 0.9))

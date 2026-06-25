@@ -25,6 +25,12 @@ from shared.integrations.catalog_announcement import (
     is_announcement_sender,
     is_summary_announcement,
 )
+from shared.integrations.order_line_display import (
+    dedupe_line_key,
+    iter_stats_buckets,
+    resolve_order_line_display,
+    variant_name_index,
+)
 from shared.services.chat_service import ChatService
 
 # 小程序日期筛选按国内日历日（与前端「今天/昨天」一致）
@@ -329,29 +335,30 @@ class StatsService:
         variants: dict[uuid.UUID, CatalogProductVariant],
         *,
         merge_across: bool,
-    ) -> tuple[tuple, str, str, str, float]:
-        spec = (line.spec or "").strip()
-        raw_name = normalize_product_name_for_match(strip_at_mentions((line.product_name or "").strip()))
+        by_variant_name: dict[str, CatalogProductVariant] | None = None,
+    ) -> tuple[tuple, str, str, str, float, str]:
+        by_name = by_variant_name or variant_name_index(variants)
+        display, spec, resolved_vid = resolve_order_line_display(
+            line, catalogs, variants, by_variant_name=by_name
+        )
         qty, unit = normalize_qty_unit(float(line.quantity or 0), line.unit or "份")
         cid = line.catalog_id
         variant: CatalogProductVariant | None = None
-        if line.catalog_variant_id:
+        if resolved_vid and resolved_vid in variants:
+            variant = variants[resolved_vid]
+            cid = cid or variant.catalog_id
+        elif line.catalog_variant_id:
             variant = variants.get(line.catalog_variant_id)
 
         if not cid:
-            matched = match_product(self.db, user_id, raw_name)
+            matched = match_product(self.db, user_id, strip_at_mentions((line.product_name or "").strip()))
             if matched:
                 cid = matched.catalog_id
+                if not spec and matched.variant_name:
+                    spec = matched.variant_name.strip()
                 if matched.catalog_variant_id and matched.catalog_variant_id in variants:
                     variant = variants[matched.catalog_variant_id]
-                if not spec and variant:
-                    spec = (variant.variant_name or "").strip()
-                elif not spec and matched.variant_name:
-                    spec = matched.variant_name.strip()
-                elif raw_name != matched.canonical_name and matched.canonical_name in raw_name:
-                    tail = raw_name.replace(matched.canonical_name, "", 1).strip()
-                    if tail and not spec:
-                        spec = tail
+                    resolved_vid = matched.catalog_variant_id
 
         if not spec and variant:
             spec = (variant.variant_name or "").strip()
@@ -362,19 +369,61 @@ class StatsService:
             cat = catalogs[cid]
             display = cat.canonical_name
             cover = (cat.cover_image or "").strip()
-            vid_key = str(line.catalog_variant_id or (variant.id if variant else ""))
+            vid_key = str(resolved_vid or line.catalog_variant_id or (variant.id if variant else ""))
             if vid_key:
-                group_spec = spec
                 group_key = ("c", str(cid), f"v:{vid_key}", unit, chat_key)
             elif spec:
-                group_spec = spec
-                group_key = ("c", str(cid), group_spec, unit, chat_key)
+                group_key = ("c", str(cid), spec, unit, chat_key)
             else:
-                group_spec = spec if (cat.spec or "").strip() else ""
-                group_key = ("c", str(cid), group_spec, unit, chat_key)
+                group_key = ("c", str(cid), "", unit, chat_key)
         else:
-            display = raw_name
-            group_key = ("n", raw_name, spec, unit, chat_key)
+            group_key = ("n", display, spec, unit, chat_key)
+        return group_key, display, spec, unit, qty, cover
+
+    def _resolve_line_group_from_parts(
+        self,
+        user_id: uuid.UUID,
+        line: OrderLine,
+        catalogs: dict[uuid.UUID, ProductCatalog],
+        variants: dict[uuid.UUID, CatalogProductVariant],
+        *,
+        display: str,
+        spec: str,
+        qty: float,
+        unit: str,
+        cover: str,
+        merge_across: bool,
+        by_variant_name: dict[str, CatalogProductVariant] | None = None,
+    ) -> tuple[tuple, str, str, str, float, str]:
+        by_name = by_variant_name or variant_name_index(variants)
+        qty, unit = normalize_qty_unit(qty, unit or "份")
+        cid = line.catalog_id
+        variant = by_name.get(spec) if spec else None
+        resolved_vid = variant.id if variant else None
+        if variant:
+            cid = cid or variant.catalog_id
+        if not cid and spec:
+            matched = match_product(self.db, user_id, spec)
+            if matched:
+                cid = matched.catalog_id
+                if matched.catalog_variant_id and matched.catalog_variant_id in variants:
+                    resolved_vid = matched.catalog_variant_id
+                    variant = variants[resolved_vid]
+        chat_key = "" if merge_across else str(line.chat_id)
+        if cid and cid in catalogs:
+            cat = catalogs[cid]
+            display = cat.canonical_name
+            if not cover:
+                cover = (cat.cover_image or "").strip()
+            vid_key = str(resolved_vid or "")
+            if vid_key:
+                group_key = ("c", str(cid), f"v:{vid_key}", unit, chat_key)
+            elif spec:
+                group_key = ("c", str(cid), spec, unit, chat_key)
+            else:
+                group_key = ("c", str(cid), "", unit, chat_key)
+        else:
+            group_key = ("n", display, spec, unit, chat_key)
         return group_key, display, spec, unit, qty, cover
 
     def _collapse_nested_rows(self, user_id: uuid.UUID, rows: list[dict]) -> list[dict]:
@@ -491,38 +540,78 @@ class StatsService:
 
         catalogs = self._load_catalog_map(user_id)
         variants = self._load_variant_map(user_id)
+        by_variant_name = variant_name_index(variants)
         lines = list(
             self.db.execute(select(OrderLine).where(*base_where)).scalars()
         )
+        seen_line_keys: set[tuple] = set()
+        unique_lines: list[OrderLine] = []
+        for line in lines:
+            buckets = iter_stats_buckets(line, catalogs, variants, by_variant_name=by_variant_name)
+            if len(buckets) > 1:
+                key = (str(line.message_id or ""), (line.buyer_nickname or "").strip(), "__multi__")
+                if key in seen_line_keys:
+                    continue
+                seen_line_keys.add(key)
+                unique_lines.append(line)
+                continue
+            _, spec, _, _ = buckets[0]
+            key = dedupe_line_key(line, spec=spec)
+            if key in seen_line_keys:
+                continue
+            seen_line_keys.add(key)
+            unique_lines.append(line)
 
         buckets: dict[tuple, dict] = {}
         total = Decimal("0")
-        for line in lines:
-            group_key, display, spec, unit, qty, cover = self._resolve_line_group(
-                user_id, line, catalogs, variants, merge_across=merge_across
+        for line in unique_lines:
+            line_buckets = iter_stats_buckets(
+                line, catalogs, variants, by_variant_name=by_variant_name
             )
-            amount = Decimal(line.amount_est or 0)
-            total += amount
-            if group_key not in buckets:
-                buckets[group_key] = {
-                    "chat_name": "" if merge_across else chat_names.get(line.chat_id, ""),
-                    "product": display,
-                    "cover_image": cover,
-                    "spec": spec,
-                    "unit": unit,
-                    "unit_price": float(line.unit_price or 0),
-                    "quantity": 0.0,
-                    "buyers": set(),
-                    "amount": 0.0,
-                }
-            b = buckets[group_key]
-            b["quantity"] += qty
-            b["buyers"].add(line.buyer_nickname or "")
-            b["amount"] += float(amount)
-            if not b.get("cover_image") and cover:
-                b["cover_image"] = cover
-            if float(line.unit_price or 0) > float(b.get("unit_price") or 0):
-                b["unit_price"] = float(line.unit_price or 0)
+            cover = ""
+            cid = line.catalog_id
+            if cid and cid in catalogs:
+                cover = (catalogs[cid].cover_image or "").strip()
+            n_buckets = len(line_buckets)
+            for display, spec, qty, unit in line_buckets:
+                group_key, display, spec, unit, qty, cover = self._resolve_line_group_from_parts(
+                    user_id,
+                    line,
+                    catalogs,
+                    variants,
+                    display=display,
+                    spec=spec,
+                    qty=qty,
+                    unit=unit,
+                    cover=cover,
+                    merge_across=merge_across,
+                    by_variant_name=by_variant_name,
+                )
+                price = Decimal(line.unit_price or 0)
+                amount = price * Decimal(str(qty)) if price > 0 else (
+                    Decimal(line.amount_est or 0) / n_buckets if n_buckets > 1 else Decimal(line.amount_est or 0)
+                )
+                total += amount
+                if group_key not in buckets:
+                    buckets[group_key] = {
+                        "chat_name": "" if merge_across else chat_names.get(line.chat_id, ""),
+                        "product": display,
+                        "cover_image": cover,
+                        "spec": spec,
+                        "unit": unit,
+                        "unit_price": float(line.unit_price or 0),
+                        "quantity": 0.0,
+                        "buyers": set(),
+                        "amount": 0.0,
+                    }
+                b = buckets[group_key]
+                b["quantity"] += qty
+                b["buyers"].add(line.buyer_nickname or "")
+                b["amount"] += float(amount)
+                if not b.get("cover_image") and cover:
+                    b["cover_image"] = cover
+                if float(line.unit_price or 0) > float(b.get("unit_price") or 0):
+                    b["unit_price"] = float(line.unit_price or 0)
 
         result: list[dict] = []
         for b in buckets.values():
