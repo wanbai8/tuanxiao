@@ -53,3 +53,35 @@ def test_parse_variant_rows_from_announcement():
     assert "75克/个" in by_marker["①"].spec
     assert by_marker["⑥"].variant_name == "玫瑰花卷"
     assert "110克/个" in by_marker["⑥"].spec
+
+
+def test_parse_variant_rows_includes_loose_price_lines():
+    """无价/残缺价行也应建 SKU（与订单侧 parse_variant_index 对齐）。"""
+    rows = parse_variant_rows_from_announcement(CHICKEN_FEET_ANNOUNCE)
+    by_marker = {r.marker: r for r in rows}
+    assert by_marker["③"].variant_name == "蒜蓉虎皮鸡脚"
+    assert by_marker["③"].unit_price == 0.0
+
+
+def test_select_primary_listing_prefers_base_hint():
+    from shared.integrations.catalog_variants import _select_primary_listing
+    from shared.models.product_catalog import CatalogListing
+
+    baozi = CatalogListing(announcement=POSU)
+    jijiao = CatalogListing(
+        announcement="周五美食\n①凉拌藕片\n②木姜子鸡脚",
+    )
+    picked = _select_primary_listing([jijiao, baozi], "包子")
+    assert picked is baozi
+
+
+def test_order_variant_resolution_cases():
+    """包子①、⑦ 等多编号场景。"""
+    m = parse_variant_index_from_announcement(
+        """①招牌酱肉包 6元/盒
+②麻辣牛肉包 9元/盒
+⑦菠菜红豆花卷 6元/盒"""
+    )
+    assert resolve_variant_product_name("包子①", m, base_hint="包子") == "招牌酱肉包"
+    assert resolve_variant_product_name("包子⑦", m, base_hint="包子") == "菠菜红豆花卷"
+    assert resolve_variant_product_name("⑦", m) == "菠菜红豆花卷"

@@ -106,6 +106,21 @@ def parse_variant_rows_from_announcement(text: str, *, default_spec: str = "") -
             )
         )
         seen.add(marker)
+    default_unit = rows[0].unit if rows else "份"
+    for marker, name in parse_variant_index_from_announcement(text).items():
+        if not marker or marker in seen:
+            continue
+        rows.append(
+            ParsedVariantRow(
+                marker=marker,
+                variant_name=name,
+                spec=base_spec,
+                unit=default_unit,
+                unit_price=0.0,
+                sort_order=_marker_sort_key(marker),
+            )
+        )
+        seen.add(marker)
     rows.sort(key=lambda r: r.sort_order)
     return rows
 
@@ -210,6 +225,55 @@ def resolve_variant_product_name(
     return raw_name
 
 
+def _select_primary_listing(
+    listings: list[CatalogListing],
+    base_hint: str,
+) -> CatalogListing | None:
+    """取与本单品类最相关的最近一次开团 listing，避免多场团编号冲突。"""
+    if not listings:
+        return None
+    hint = (base_hint or "").strip()
+    if hint:
+        for row in listings:
+            if announcement_matches_base(row.announcement or "", hint):
+                return row
+    for row in listings:
+        if re.search(_MARKER_CHAR, row.announcement or ""):
+            return row
+    return listings[0]
+
+
+def _variant_map_from_db(
+    db: Session,
+    user_id: uuid.UUID,
+    *,
+    catalog_id: uuid.UUID | None = None,
+    base_hint: str = "",
+) -> dict[str, str]:
+    merged: dict[str, str] = {}
+    hint = (base_hint or "").strip()
+    var_q = (
+        select(CatalogProductVariant, ProductCatalog)
+        .join(ProductCatalog, ProductCatalog.id == CatalogProductVariant.catalog_id)
+        .where(
+            CatalogProductVariant.user_id == user_id,
+            CatalogProductVariant.enabled.is_(True),
+            ProductCatalog.enabled.is_(True),
+        )
+    )
+    if catalog_id is not None:
+        var_q = var_q.where(CatalogProductVariant.catalog_id == catalog_id)
+    for variant, cat in db.execute(var_q).all():
+        if catalog_id is None and hint:
+            blob = f"{cat.canonical_name}\n{cat.detail or ''}"
+            if hint not in cat.canonical_name and cat.canonical_name not in hint and hint not in blob:
+                continue
+        if variant.marker:
+            merged.setdefault(variant.marker, variant.variant_name)
+        merged.setdefault(variant.variant_name, variant.variant_name)
+    return merged
+
+
 def load_variant_map_for_order(
     db: Session,
     user_id: uuid.UUID,
@@ -219,9 +283,9 @@ def load_variant_map_for_order(
     base_hint: str = "",
     window_hours: int = 48,
 ) -> dict[str, str]:
-    """合并本群近期发布记录、产品库详情、开团群消息中的编号表。"""
-    texts: list[str] = []
+    """优先用本群最近一次相关开团 listing 的编号表，避免 48h 内多场团 marker 串台。"""
     at = before or datetime.now(_CN_TZ)
+    hint = (base_hint or "").strip()
 
     listing_q = (
         select(CatalogListing)
@@ -237,17 +301,25 @@ def load_variant_map_for_order(
         listing_q = listing_q.where(
             (CatalogListing.published_at.is_(None)) | (CatalogListing.published_at <= before)
         )
-    for row in db.execute(listing_q).scalars():
-        texts.append(row.announcement)
+    listings = list(db.execute(listing_q).scalars())
+    primary = _select_primary_listing(listings, hint)
 
+    if primary and (primary.announcement or "").strip():
+        merged = parse_variant_index_from_announcement(primary.announcement)
+        merged.update(
+            _variant_map_from_db(
+                db, user_id, catalog_id=primary.catalog_id, base_hint=hint
+            )
+        )
+        return merged
+
+    texts: list[str] = []
     cat_q = select(ProductCatalog).where(
         ProductCatalog.user_id == user_id,
         ProductCatalog.enabled.is_(True),
     )
-    if base_hint:
-        hint = base_hint.strip()
-        cats = list(db.execute(cat_q).scalars())
-        for cat in cats:
+    if hint:
+        for cat in db.execute(cat_q).scalars():
             blob = f"{cat.detail}\n{cat.short_desc}"
             if hint in cat.canonical_name or cat.canonical_name in hint or hint in blob:
                 if blob.strip():
@@ -259,55 +331,31 @@ def load_variant_map_for_order(
                 texts.append(blob)
 
     since = at - timedelta(hours=window_hours)
-    msg_rows = list(
-        db.execute(
-            select(Message)
-            .where(
-                Message.chat_id == chat_id,
-                Message.msg_type == "text",
-                Message.sent_at >= since,
-                Message.sent_at <= at,
-            )
-            .order_by(Message.sent_at.desc())
-            .limit(40)
-        ).scalars()
-    )
-    for msg in msg_rows:
+    for msg in db.execute(
+        select(Message)
+        .where(
+            Message.chat_id == chat_id,
+            Message.msg_type == "text",
+            Message.sent_at >= since,
+            Message.sent_at <= at,
+        )
+        .order_by(Message.sent_at.desc())
+        .limit(20)
+    ).scalars():
         body = (msg.content or "").strip()
         if not body or not ANNOUNCE_RE.search(body):
             continue
-        if not is_announcement_sender(msg.sender_nickname or ""):
-            # 团长公告以外，也允许含编号表的团品文案
-            if not re.search(_MARKER_CHAR, body):
-                continue
+        if not is_announcement_sender(msg.sender_nickname or "") and not re.search(_MARKER_CHAR, body):
+            continue
         texts.append(body)
 
     merged: dict[str, str] = {}
-    hint = (base_hint or "").strip()
     for text in texts:
         if hint and not announcement_matches_base(text, hint):
             continue
         for key, val in parse_variant_index_from_announcement(text).items():
             merged.setdefault(key, val)
-
-    var_q = (
-        select(CatalogProductVariant, ProductCatalog)
-        .join(ProductCatalog, ProductCatalog.id == CatalogProductVariant.catalog_id)
-        .where(
-            CatalogProductVariant.user_id == user_id,
-            CatalogProductVariant.enabled.is_(True),
-            ProductCatalog.enabled.is_(True),
-        )
-    )
-    for variant, cat in db.execute(var_q).all():
-        if hint:
-            blob = f"{cat.canonical_name}\n{cat.detail or ''}"
-            if hint not in cat.canonical_name and cat.canonical_name not in hint and hint not in blob:
-                continue
-        if variant.marker:
-            merged.setdefault(variant.marker, variant.variant_name)
-        merged.setdefault(variant.variant_name, variant.variant_name)
-
+    merged.update(_variant_map_from_db(db, user_id, base_hint=hint))
     return merged
 
 

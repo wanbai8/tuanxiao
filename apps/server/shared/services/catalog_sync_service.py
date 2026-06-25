@@ -27,6 +27,7 @@ from shared.integrations.catalog_product_diff import (
 )
 from shared.integrations.catalog_variants import (
     _MARKER_CHAR,
+    normalize_marker,
     parse_variant_index_from_announcement,
     parse_variant_rows_from_announcement,
 )
@@ -438,18 +439,36 @@ class CatalogSyncService:
                             alias_added += 1
                         except Exception:
                             pass
+                variants_by_marker = {
+                    normalize_marker(v.marker): v for v in variants if v.marker
+                }
                 for marker, name in variant_map.items():
-                    if any(v.marker == marker for v in variants):
+                    v = variants_by_marker.get(normalize_marker(marker))
+                    if v is None:
+                        v = next((x for x in variants if x.variant_name == name), None)
+                    if v is None:
                         continue
                     try:
-                        self.catalog.add_alias(user_id, product.id, name, source="announcement")
+                        self.catalog.add_alias(
+                            user_id,
+                            product.id,
+                            name,
+                            source="announcement",
+                            catalog_variant_id=v.id,
+                        )
                         alias_added += 1
                     except Exception:
                         pass
                     if base:
                         combo = f"{base}{marker}"
                         try:
-                            self.catalog.add_alias(user_id, product.id, combo, source="announcement")
+                            self.catalog.add_alias(
+                                user_id,
+                                product.id,
+                                combo,
+                                source="announcement",
+                                catalog_variant_id=v.id,
+                            )
                             alias_added += 1
                         except Exception:
                             pass
