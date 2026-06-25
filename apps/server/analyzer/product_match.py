@@ -227,42 +227,13 @@ def _match_product_by_name(db: Session, user_id: uuid.UUID, name: str) -> Produc
                 review_status=REVIEW_AUTO_OK,
             )
 
-    alias_row = db.execute(
-        select(ProductAlias, ProductCatalog)
-        .join(ProductCatalog, ProductCatalog.id == ProductAlias.catalog_id)
-        .where(
-            ProductAlias.user_id == user_id,
-            ProductAlias.alias == name,
-            ProductCatalog.enabled.is_(True),
-        )
-        .limit(1)
-    ).first()
+    alias_row = _match_alias_rows(db, user_id, name)
     if alias_row:
         alias, cat = alias_row
-        variant_id = alias.catalog_variant_id
-        variant_name: str | None = None
-        unit = cat.unit
-        price = cat.unit_price
-        display = cat.canonical_name
-        if variant_id:
-            variant = db.get(CatalogProductVariant, variant_id)
-            if variant and variant.enabled:
-                variant_name = variant.variant_name
-                display = variant.variant_name
-                if variant.unit:
-                    unit = variant.unit
-                if variant.unit_price and variant.unit_price > 0:
-                    price = variant.unit_price
-        return ProductMatchResult(
-            catalog_id=cat.id,
-            canonical_name=display,
-            unit=unit,
-            unit_price=price,
-            match_note=f"alias:{alias.alias}",
-            review_status=REVIEW_AUTO_OK,
-            catalog_variant_id=variant_id if variant_name else None,
-            variant_name=variant_name,
-        )
+        note = f"alias:{alias.alias}"
+        if name != alias.alias:
+            note = f"alias_suffix:{alias.alias}"
+        return _alias_match_result(alias, cat, db, note=note)
 
     variant_row = db.execute(
         select(CatalogProductVariant, ProductCatalog)
@@ -324,6 +295,81 @@ def _match_product_by_name(db: Session, user_id: uuid.UUID, name: str) -> Produc
                 review_status=REVIEW_PENDING,
             )
     return None
+
+
+def _match_alias_rows(
+    db: Session,
+    user_id: uuid.UUID,
+    name: str,
+) -> tuple[ProductAlias, ProductCatalog] | None:
+    """精确别名优先，再试群聊全称后缀（如 观音山老酱鱼 → 老酱鱼）。"""
+    exact = db.execute(
+        select(ProductAlias, ProductCatalog)
+        .join(ProductCatalog, ProductCatalog.id == ProductAlias.catalog_id)
+        .where(
+            ProductAlias.user_id == user_id,
+            ProductAlias.alias == name,
+            ProductCatalog.enabled.is_(True),
+        )
+        .limit(1)
+    ).first()
+    if exact:
+        return exact
+
+    rows = db.execute(
+        select(ProductAlias, ProductCatalog)
+        .join(ProductCatalog, ProductCatalog.id == ProductAlias.catalog_id)
+        .where(
+            ProductAlias.user_id == user_id,
+            ProductCatalog.enabled.is_(True),
+        )
+    ).all()
+    best: tuple[ProductAlias, ProductCatalog] | None = None
+    best_len = 0
+    for alias, cat in rows:
+        a = (alias.alias or "").strip()
+        if len(a) < 3 or name == a or not name.endswith(a):
+            continue
+        extra = name[: -len(a)]
+        if extra and len(extra) > 8:
+            continue
+        if len(a) > best_len:
+            best_len = len(a)
+            best = (alias, cat)
+    return best
+
+
+def _alias_match_result(
+    alias: ProductAlias,
+    cat: ProductCatalog,
+    db: Session,
+    *,
+    note: str,
+) -> ProductMatchResult:
+    variant_id = alias.catalog_variant_id
+    variant_name: str | None = None
+    unit = cat.unit
+    price = cat.unit_price
+    display = cat.canonical_name
+    if variant_id:
+        variant = db.get(CatalogProductVariant, variant_id)
+        if variant and variant.enabled:
+            variant_name = variant.variant_name
+            display = variant.variant_name
+            if variant.unit:
+                unit = variant.unit
+            if variant.unit_price and variant.unit_price > 0:
+                price = variant.unit_price
+    return ProductMatchResult(
+        catalog_id=cat.id,
+        canonical_name=display,
+        unit=unit,
+        unit_price=price,
+        match_note=note,
+        review_status=REVIEW_AUTO_OK,
+        catalog_variant_id=variant_id if variant_name else None,
+        variant_name=variant_name,
+    )
 
 
 def apply_match_to_draft(db: Session, user_id: uuid.UUID, raw_name: str) -> ProductMatchResult | None:

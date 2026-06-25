@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from analyzer.product_match import match_product
 from analyzer.quantity import normalize_qty_unit
 from analyzer.trust import REVIEW_PENDING
-from analyzer.text_clean import strip_at_mentions
+from analyzer.text_clean import normalize_product_name_for_match, strip_at_mentions
 from shared.models.chat import Chat
 from shared.models.message import Message
 from shared.models.order_line import OrderLine
@@ -321,7 +321,7 @@ class StatsService:
         merge_across: bool,
     ) -> tuple[tuple, str, str, str, float]:
         spec = (line.spec or "").strip()
-        raw_name = strip_at_mentions((line.product_name or "").strip())
+        raw_name = normalize_product_name_for_match(strip_at_mentions((line.product_name or "").strip()))
         qty, unit = normalize_qty_unit(float(line.quantity or 0), line.unit or "份")
         cid = line.catalog_id
 

@@ -65,6 +65,39 @@ def test_assess_unit_mismatch_weight_only():
     assert out.matched.catalog_id == cat_id
 
 
+def test_assess_suffix_alias():
+    from unittest.mock import MagicMock
+
+    db = MagicMock()
+    cat_id = uuid.uuid4()
+    cat = MagicMock()
+    cat.id = cat_id
+    cat.enabled = True
+    cat.canonical_name = "嘎洒酸笋鱼"
+    cat.unit = "份"
+    cat.unit_price = Decimal("0")
+    alias = MagicMock()
+    alias.alias = "老酱鱼"
+    alias.catalog_variant_id = None
+
+    def execute_side_effect(stmt):
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = None
+        result.first.return_value = None
+        result.scalars.return_value = iter([])
+        result.all.return_value = [(alias, cat)]
+        return result
+
+    db.execute.side_effect = execute_side_effect
+    db.get.return_value = cat
+
+    out = assess_catalog_match(db, uuid.uuid4(), "观音山老酱鱼", "份")
+    assert not out.needs_review
+    assert out.matched is not None
+    assert out.matched.catalog_id == cat_id
+    assert "alias_suffix" in (out.matched.match_note or "")
+
+
 def test_assess_exact_match_ok():
     db = MagicMock()
     cat_id = uuid.uuid4()
