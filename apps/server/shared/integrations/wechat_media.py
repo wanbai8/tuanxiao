@@ -247,6 +247,41 @@ def decode_full_image(dat_path: str | Path, *, md5: str | None = None) -> Path |
     return None
 
 
+def _find_bubble_dat(md5: str) -> Path | None:
+    """微信气泡缓存里的 _b.dat，常为已解好的高清 JPEG。"""
+    root = Path.home() / "Library/Containers/com.tencent.xinWeChat/Data/Documents/xwechat_files"
+    if not root.is_dir():
+        return None
+    for p in root.glob(f"*/cache/*/Message/*/Bubble/{md5}_b.dat"):
+        if p.is_file():
+            return p
+    return None
+
+
+def _decode_best_dat(media_row: dict, *, md5: str | None) -> Path | None:
+    """按体积优先尝试各 .dat 路径，解出可接受的原图。"""
+    candidates: list[Path] = []
+    if md5:
+        bubble = _find_bubble_dat(md5)
+        if bubble:
+            candidates.append(bubble)
+    for p in _iter_dat_paths(media_row):
+        path = Path(p)
+        if path not in candidates:
+            candidates.append(path)
+    candidates.sort(key=lambda p: (("_t.dat" in p.name), -p.stat().st_size))
+    for dat in candidates:
+        out = decode_full_image(dat, md5=md5)
+        if out and out.is_file() and is_acceptable_image(str(out)):
+            return out
+    return None
+
+
+def prewarm_image(chat_name: str, local_id: int) -> bool:
+    """采集后主动解码原图到本地缓存，供后续产品同步直接上传。"""
+    return resolve_image_path(chat_name, local_id) is not None
+
+
 def resolve_image_path(chat_name: str, local_id: int) -> str | None:
     """返回可读图片路径：优先原图，其次最大已解码文件。"""
     try:
@@ -270,16 +305,14 @@ def resolve_image_path(chat_name: str, local_id: int) -> str | None:
             md5 = res["md5"]
             break
 
+    decoded = _decode_best_dat(row, md5=md5)
+    if decoded:
+        return str(decoded)
+
     if md5:
         cached = _cache_jpeg_path(md5)
         if cached.is_file() and is_acceptable_image(str(cached)):
             return str(cached)
-
-    dat_path = _full_dat_path(row)
-    if dat_path:
-        full = decode_full_image(dat_path, md5=md5)
-        if full and full.is_file() and is_acceptable_image(str(full)):
-            return str(full)
 
     candidates = _collect_decoded_paths(row)
     if not candidates:

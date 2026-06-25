@@ -11,6 +11,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from shared.integrations.wechat_history import ParsedChatMessage, fetch_history, has_voice_transcript
+from shared.integrations.wechat_media import prewarm_image
 from shared.models.chat import Chat
 from shared.models.message import Message, SyncCursor
 from shared.models.subscription import ChatSubscription
@@ -100,7 +101,7 @@ class CollectorService:
         messages = fetch_history(
             chat.name, limit=limit, start_time=start_time, timeout=history_timeout
         )
-        inserted = self._store_messages(chat.id, messages)
+        inserted = self._store_messages(chat.id, chat.name, messages)
         if messages:
             latest_msg = max(messages, key=lambda m: m.sent_at)
             latest = latest_msg.sent_at
@@ -126,7 +127,7 @@ class CollectorService:
         since = datetime.now(timezone.utc) - timedelta(days=backfill_days)
         return since.astimezone(timezone.utc).strftime("%Y-%m-%d")
 
-    def _store_messages(self, chat_id: uuid.UUID, messages: list[ParsedChatMessage]) -> int:
+    def _store_messages(self, chat_id: uuid.UUID, chat_name: str, messages: list[ParsedChatMessage]) -> int:
         if not messages:
             return 0
         inserted = 0
@@ -156,6 +157,16 @@ class CollectorService:
             res = self.db.execute(stmt)
             if res.rowcount:
                 inserted += 1
+            if msg.msg_type == "image":
+                ext = (msg.external_msg_id or "").strip()
+                if ext.startswith("local:"):
+                    try:
+                        lid = int(ext.split(":", 1)[1])
+                        prewarm_image(chat_name, lid)
+                    except (TypeError, ValueError):
+                        pass
+                    except Exception:
+                        pass
         return inserted
 
     def _touch_cursor(self, chat_id: uuid.UUID, cursor_value: str | None) -> None:

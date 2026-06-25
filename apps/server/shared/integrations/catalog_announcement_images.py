@@ -237,11 +237,7 @@ def _upload_local_ids(
             log.warning("配图跳过 local_id=%s: 未解析到本地文件", lid)
             continue
         if not is_acceptable_image(path):
-            log.warning(
-                "配图跳过 local_id=%s: 仅缩略图或低清（%s bytes），请在微信中点开原图后再同步",
-                lid,
-                Path(path).stat().st_size if Path(path).is_file() else 0,
-            )
+            log.warning("配图跳过 local_id=%s: 本机暂无可解码原图，等待采集预解码", lid)
             continue
         try:
             urls.append(upload_local_file(cfg, path))
