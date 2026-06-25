@@ -1,5 +1,6 @@
 import { request } from './http'
 import type {
+  CatalogAlias,
   CatalogAnnouncementPreview,
   CatalogAnnouncementSummary,
   CatalogListing,
@@ -60,8 +61,12 @@ export function deleteCatalogProduct(id: string) {
   return request<void>(`/api/v1/catalog/products/${id}`, { method: 'DELETE', auth: true })
 }
 
+export function fetchProductAliases(productId: string) {
+  return request<CatalogAlias[]>(`/api/v1/catalog/products/${productId}/aliases`, { auth: true })
+}
+
 export function addProductAlias(productId: string, alias: string) {
-  return request<{ id: string; alias: string }>(`/api/v1/catalog/products/${productId}/aliases`, {
+  return request<CatalogAlias>(`/api/v1/catalog/products/${productId}/aliases`, {
     method: 'POST',
     data: { alias },
     auth: true,

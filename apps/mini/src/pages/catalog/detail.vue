@@ -113,7 +113,12 @@
           />
           <button class="alias-btn btn-primary" size="mini" @tap="handleAddAlias">添加</button>
         </view>
-        <text class="alias-hint">接龙解析时可用别名匹配到此产品</text>
+        <view v-if="aliases.length" class="alias-list">
+          <view v-for="item in aliases" :key="item.id" class="alias-chip">
+            <text>{{ item.alias }}</text>
+          </view>
+        </view>
+        <text v-else class="alias-empty">暂无别名，添加后接龙解析可匹配到此产品</text>
       </view>
 
       <view class="section-head">
@@ -222,12 +227,14 @@ import {
   createCatalogListing,
   fetchCatalogListings,
   fetchCatalogProduct,
+  fetchProductAliases,
   fetchCatalogProductVariants,
 } from '@/api/catalog'
 import { fetchShareLink, updateStorefrontSettings } from '@/api/shop'
 import { fetchSubscriptions } from '@/api/subscription'
 import { toastApiError } from '@/utils/api-helpers'
 import type {
+  CatalogAlias,
   CatalogListing,
   CatalogListingStatus,
   CatalogProduct,
@@ -242,6 +249,7 @@ const loading = ref(true)
 const product = ref<CatalogProduct | null>(null)
 const listings = ref<CatalogListing[]>([])
 const variants = ref<CatalogVariant[]>([])
+const aliases = ref<CatalogAlias[]>([])
 const expandedAnnounce = ref<Record<string, boolean>>({})
 const subscriptions = ref<Subscription[]>([])
 const newAlias = ref('')
@@ -293,16 +301,18 @@ onShow(() => {
 async function loadData() {
   loading.value = true
   try {
-    const [p, ls, vars, subs, share] = await Promise.all([
+    const [p, ls, vars, als, subs, share] = await Promise.all([
       fetchCatalogProduct(productId.value),
       fetchCatalogListings(productId.value),
       fetchCatalogProductVariants(productId.value).catch(() => []),
+      fetchProductAliases(productId.value).catch(() => []),
       fetchSubscriptions(),
       fetchShareLink().catch(() => null),
     ])
     product.value = p
     listings.value = ls
     variants.value = vars
+    aliases.value = als
     subscriptions.value = subs
     publishForm.list_price = String(p.unit_price ?? '')
     if (share) {
@@ -410,8 +420,11 @@ async function handleAddAlias() {
     return
   }
   try {
-    await addProductAlias(productId.value, alias)
+    const row = await addProductAlias(productId.value, alias)
     newAlias.value = ''
+    if (!aliases.value.some((a) => a.id === row.id)) {
+      aliases.value = [...aliases.value, row].sort((a, b) => a.alias.localeCompare(b.alias, 'zh'))
+    }
     uni.showToast({ title: '已添加', icon: 'success' })
   } catch (e) {
     toastApiError(e, '添加失败')
@@ -665,10 +678,25 @@ function handleCloseListing(id: string) {
   flex-shrink: 0;
 }
 
-.alias-hint {
+.alias-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 20rpx;
+}
+
+.alias-chip {
+  padding: 8rpx 20rpx;
+  background: rgba($color-primary, 0.1);
+  border-radius: 999rpx;
+  font-size: 26rpx;
+  color: $color-primary;
+}
+
+.alias-empty {
   display: block;
-  margin-top: 12rpx;
-  font-size: 22rpx;
+  margin-top: 16rpx;
+  font-size: 24rpx;
   color: $color-text-secondary;
 }
 

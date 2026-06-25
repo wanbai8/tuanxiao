@@ -139,6 +139,12 @@ class AliasCreateRequest(BaseModel):
     alias: str = Field(min_length=1, max_length=256)
 
 
+class AliasOut(BaseModel):
+    id: str
+    alias: str
+    source: str = "manual"
+
+
 class CatalogAnnouncementSummary(BaseModel):
     message_id: str
     chat_id: str

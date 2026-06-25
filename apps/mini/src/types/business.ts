@@ -233,6 +233,12 @@ export interface CatalogSyncLog {
   error: string
 }
 
+export interface CatalogAlias {
+  id: string
+  alias: string
+  source?: string
+}
+
 export interface CatalogVariant {
   id?: string | null
   marker: string

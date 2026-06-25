@@ -10,6 +10,7 @@ from shared.models.product_catalog import CatalogListing, ProductCatalog
 from shared.models.user import User
 from shared.schemas.catalog import (
     AliasCreateRequest,
+    AliasOut,
     CatalogAnnouncementPreview,
     CatalogAnnouncementSummary,
     CatalogListingBody,
@@ -155,20 +156,33 @@ def delete_product(
     CatalogService(db).delete(UUID(product_id))
 
 
+@router.get("/products/{product_id}/aliases", response_model=list[AliasOut])
+def list_aliases(
+    product_id: str,
+    db: Session = Depends(get_database),
+    user: User = Depends(get_current_leader),
+) -> list[AliasOut]:
+    row = CatalogService(db).get_for_admin(UUID(product_id))
+    if row.user_id != user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权访问")
+    return [
+        AliasOut(id=str(a.id), alias=a.alias, source=a.source or "manual")
+        for a in CatalogService(db).list_aliases(UUID(product_id))
+    ]
+
+
 @router.post("/products/{product_id}/aliases", status_code=status.HTTP_201_CREATED)
 def add_alias(
     product_id: str,
     body: AliasCreateRequest,
     db: Session = Depends(get_database),
     user: User = Depends(get_current_leader),
-) -> dict:
+) -> AliasOut:
     row = CatalogService(db).get_for_admin(UUID(product_id))
     if row.user_id != user.id:
-        from fastapi import HTTPException
-
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权访问")
     alias_row = CatalogService(db).add_alias(user.id, UUID(product_id), body.alias, source="mini")
-    return {"id": str(alias_row.id), "alias": alias_row.alias}
+    return AliasOut(id=str(alias_row.id), alias=alias_row.alias, source=alias_row.source or "mini")
 
 
 @router.get("/listings", response_model=list[CatalogListingOut])
