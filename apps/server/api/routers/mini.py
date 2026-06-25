@@ -301,31 +301,31 @@ def stats_regenerate(
 
 @router.post("/stats/reparse", response_model=StatsReparseOut)
 async def stats_reparse(
+    background: BackgroundTasks,
     chat_ids: str = Query(default=""),
     from_: str = Query(alias="from"),
     to: str = Query(),
     db: Session = Depends(get_database),
     user: User = Depends(get_current_leader),
 ) -> StatsReparseOut:
-    from analyzer.pipeline import AnalyzerPipeline
+    from analyzer.pipeline import AnalyzerPipeline, run_reparse_pending_in_thread
 
     ids = parse_uuid_list(chat_ids)
     if not ids:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="请选择群聊")
     d_from = parse_date(from_)
     d_to = parse_date(to)
-    if not StatsService(db)._resolve_chat_ids(user.id, ids):
+    resolved_ids = StatsService(db)._resolve_chat_ids(user.id, ids)
+    if not resolved_ids:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="无有效订阅群")
 
-    def _run():
+    def _queue():
         from shared.db.session import get_session_factory
 
         thread_db = get_session_factory()()
         try:
-            stats = StatsService(thread_db)
-            resolved_ids = stats._resolve_chat_ids(user.id, ids)
             pipe = AnalyzerPipeline(thread_db, use_llm_fallback=True)
-            return pipe.reparse_in_range(
+            return pipe.queue_reparse_in_range(
                 chat_ids=resolved_ids,
                 date_from=d_from,
                 date_to=d_to,
@@ -334,14 +334,18 @@ async def stats_reparse(
         finally:
             thread_db.close()
 
-    result, deleted_lines, queued = await asyncio.to_thread(_run)
+    deleted_lines, queued = await asyncio.to_thread(_queue)
+    if queued:
+        background.add_task(run_reparse_pending_in_thread, user.id, resolved_ids, queued)
+        StatsService(db).mark_stale(user.id)
     return StatsReparseOut(
         messages_queued=queued,
-        parsed=result.parsed,
-        skipped=result.skipped,
-        failed=result.failed,
-        order_lines=result.order_lines,
+        parsed=0,
+        skipped=0,
+        failed=0,
+        order_lines=0,
         deleted_lines=deleted_lines,
+        background=queued > 0,
     )
 
 

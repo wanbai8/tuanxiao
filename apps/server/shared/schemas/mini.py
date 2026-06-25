@@ -87,6 +87,7 @@ class StatsReparseOut(BaseModel):
     failed: int = 0
     order_lines: int = 0
     deleted_lines: int = 0
+    background: bool = False
 
 
 class StatsSummaryOut(BaseModel):

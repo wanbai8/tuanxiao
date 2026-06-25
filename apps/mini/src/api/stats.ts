@@ -76,6 +76,7 @@ export interface StatsReparseResult {
   failed: number
   order_lines: number
   deleted_lines: number
+  background?: boolean
 }
 
 export async function reparseStats(params: FetchOrdersParams): Promise<StatsReparseResult> {
@@ -85,7 +86,7 @@ export async function reparseStats(params: FetchOrdersParams): Promise<StatsRepa
       from: params.from,
       to: params.to,
     })}`,
-    { method: 'POST', auth: true, timeout: 300_000 },
+    { method: 'POST', auth: true, timeout: 60_000 },
   )
 }
 

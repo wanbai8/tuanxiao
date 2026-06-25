@@ -216,17 +216,17 @@ class AnalyzerPipeline:
             cancelled=cancelled,
         )
 
-    def reparse_in_range(
+    def queue_reparse_in_range(
         self,
         *,
         chat_ids: list[uuid.UUID],
         date_from,
         date_to,
         user_id: uuid.UUID | None = None,
-    ) -> tuple[AnalyzerRunResult, int, int]:
-        """按查询范围软删订单行并重跑解析（规则优先）。返回 (结果, 删除行数, 排队消息数)。"""
+    ) -> tuple[int, int]:
+        """软删订单行并将消息置 pending。返回 (删除行数, 排队消息数)。"""
         if not chat_ids:
-            return AnalyzerRunResult(0, 0, 0, 0, 0, 0), 0, 0
+            return 0, 0
 
         start, end = self.stats._range_bounds(date_from, date_to)
         now = datetime.now(timezone.utc)
@@ -265,18 +265,37 @@ class AnalyzerPipeline:
 
         self.db.commit()
         log.info(
-            "重跑解析 chats=%s %s~%s queued=%s deleted_lines=%s",
+            "重跑排队 chats=%s %s~%s queued=%s deleted_lines=%s",
             len(chat_ids),
             date_from,
             date_to,
             queued,
             len(lines),
         )
+        return len(lines), queued
+
+    def reparse_in_range(
+        self,
+        *,
+        chat_ids: list[uuid.UUID],
+        date_from,
+        date_to,
+        user_id: uuid.UUID | None = None,
+    ) -> tuple[AnalyzerRunResult, int, int]:
+        """按查询范围软删订单行并重跑解析（规则优先）。返回 (结果, 删除行数, 排队消息数)。"""
+        deleted, queued = self.queue_reparse_in_range(
+            chat_ids=chat_ids,
+            date_from=date_from,
+            date_to=date_to,
+            user_id=user_id,
+        )
+        if not queued:
+            return AnalyzerRunResult(0, 0, 0, 0, 0, 0), deleted, 0
 
         result = self.process_pending(limit=min(max(queued, 50), 2000), chat_ids=chat_ids)
         if user_id:
             self.stats.mark_stale(user_id)
-        return result, len(lines), queued
+        return result, deleted, queued
 
     def _is_analyzable(self, msg: Message) -> bool:
         if msg.msg_type == "text":
@@ -729,3 +748,30 @@ class AnalyzerPipeline:
                 )
             ).scalars()
         )
+
+
+def run_reparse_pending_in_thread(
+    user_id: uuid.UUID,
+    chat_ids: list[uuid.UUID],
+    queued: int,
+) -> None:
+    """HTTP 返回后后台跑 pending 解析，避免 Cloudflare/网关 504。"""
+    from shared.db.session import get_session_factory
+
+    db = get_session_factory()()
+    try:
+        pipe = AnalyzerPipeline(db, use_llm_fallback=True)
+        limit = min(max(queued, 50), 2000)
+        result = pipe.process_pending(limit=limit, chat_ids=chat_ids)
+        StatsService(db).mark_stale(user_id)
+        log.info(
+            "后台重跑解析完成 user=%s queued=%s parsed=%s lines=%s",
+            user_id,
+            queued,
+            result.parsed,
+            result.order_lines,
+        )
+    except Exception:
+        log.exception("后台重跑解析失败 user=%s chats=%s", user_id, len(chat_ids))
+    finally:
+        db.close()

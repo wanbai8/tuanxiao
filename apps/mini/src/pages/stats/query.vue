@@ -232,6 +232,13 @@ async function runQuery(options?: { silent?: boolean; sync?: boolean }) {
   }
 }
 
+async function pollAfterReparse() {
+  for (let i = 0; i < 12; i++) {
+    await new Promise((r) => setTimeout(r, 10_000))
+    await runQuery({ silent: true, sync: false })
+  }
+}
+
 function handleReset() {
   if (!selectedIds.value.length) {
     uni.showToast({ title: '请先选择群聊', icon: 'none' })
@@ -252,12 +259,22 @@ function handleReset() {
           from: from.value,
           to: to.value,
         })
-        uni.showToast({
-          title: `已重跑 ${out.parsed} 条，新增 ${out.order_lines} 单`,
-          icon: 'none',
-          duration: 2500,
-        })
-        await runQuery({ silent: true, sync: false })
+        if (out.background) {
+          uni.showToast({
+            title: `已排队 ${out.messages_queued} 条，后台解析中`,
+            icon: 'none',
+            duration: 2800,
+          })
+          await runQuery({ silent: true, sync: false })
+          void pollAfterReparse()
+        } else {
+          uni.showToast({
+            title: `已重跑 ${out.parsed} 条，新增 ${out.order_lines} 单`,
+            icon: 'none',
+            duration: 2500,
+          })
+          await runQuery({ silent: true, sync: false })
+        }
       } catch (e) {
         toastApiError(e, '重置失败')
       } finally {
