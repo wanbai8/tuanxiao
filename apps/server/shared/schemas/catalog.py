@@ -182,10 +182,11 @@ class CatalogVariantOut(BaseModel):
 
 class CatalogVariantUpdateItem(BaseModel):
     id: str
-    spec: str = ""
-    unit: str = "份"
-    unit_price: float = Field(default=0, ge=0)
     variant_name: str | None = Field(default=None, max_length=128)
+    cover_image: str | None = Field(default=None, max_length=512)
+    spec: str | None = None
+    unit: str | None = None
+    unit_price: float | None = Field(default=None, ge=0)
 
 
 class CatalogVariantBatchUpdate(BaseModel):

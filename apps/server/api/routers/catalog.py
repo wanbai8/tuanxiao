@@ -323,7 +323,7 @@ def update_product_variants(
     updated = CatalogVariantService(db).update_manual(
         user.id,
         row.id,
-        [item.model_dump() for item in body.variants],
+        [item.model_dump(exclude_unset=True) for item in body.variants],
     )
     return [
         CatalogVariantOut(

@@ -74,48 +74,49 @@
       </view>
       <view v-if="variants.length" class="field variants-field">
         <view class="variants-head">
-          <text class="label">口味规格</text>
+          <text class="label">口味</text>
           <text class="variants-count">{{ variants.length }} 个</text>
         </view>
         <view class="variants-table">
           <view class="variants-row variants-header">
             <text class="col-marker">编号</text>
-            <text class="col-name">口味 / 规格</text>
-            <text class="col-price">单价</text>
+            <text class="col-name">名称 / 图片</text>
           </view>
           <view v-for="(v, idx) in variants" :key="v.id || `${v.marker}-${idx}`" class="variants-row editable">
             <text class="col-marker">{{ v.marker || '—' }}</text>
             <view class="col-name">
-              <image
-                v-if="v.cover_image"
-                class="variant-thumb"
-                :src="v.cover_image"
-                mode="aspectFill"
-                @tap="previewVariantImage(v.cover_image)"
-              />
+              <view
+                class="variant-thumb-wrap"
+                :class="{ disabled: !v.id }"
+                @tap="onVariantImageTap(idx)"
+              >
+                <image
+                  v-if="v.cover_image"
+                  class="variant-thumb"
+                  :src="v.cover_image"
+                  mode="aspectFill"
+                />
+                <view v-else class="variant-thumb placeholder">
+                  <text class="thumb-plus">+</text>
+                </view>
+              </view>
               <view class="variant-edit-wrap">
-                <text class="variant-name">{{ v.variant_name }}</text>
                 <input
-                  v-model="v.spec"
-                  class="variant-input"
-                  placeholder="规格，如 75克/个"
+                  v-model="v.variant_name"
+                  class="variant-name-input"
+                  placeholder="口味名称"
                   :disabled="!v.id"
                 />
               </view>
             </view>
-            <view class="col-price-edit">
-              <input
-                v-model="v.unit_price"
-                class="variant-price-input"
-                type="digit"
-                :disabled="!v.id"
-              />
-              <text class="variant-unit">/{{ v.unit || form.unit || '份' }}</text>
-            </view>
           </view>
         </view>
         <text class="variants-hint">
-          {{ variantsEditable ? '修改后点保存；手动改过的口味不会被公告同步覆盖' : '请先保存产品，或从群里获取后同步入库再编辑' }}
+          {{
+            variantsEditable
+              ? '可改口味名称与图片，点保存生效。重量与单价由群公告同步，手动改过的口味名称/图片不会被覆盖'
+              : '请先保存产品，或从群里获取后同步入库再编辑'
+          }}
         </text>
       </view>
       <view class="field row-field">
@@ -368,6 +369,34 @@ function previewVariantImage(url: string) {
   uni.previewImage({ urls: [url], current: url })
 }
 
+function onVariantImageTap(idx: number) {
+  const v = variants.value[idx]
+  if (!v?.id) return
+  const items = v.cover_image ? ['预览大图', '更换图片', '清除图片'] : ['上传图片']
+  uni.showActionSheet({
+    itemList: items,
+    success: async (res) => {
+      const action = items[res.tapIndex]
+      if (action === '预览大图') {
+        previewVariantImage(v.cover_image!)
+        return
+      }
+      if (action === '清除图片') {
+        variants.value[idx] = { ...v, cover_image: '' }
+        return
+      }
+      try {
+        const url = await pickAndUploadImage()
+        variants.value[idx] = { ...v, cover_image: url }
+        uni.showToast({ title: '已上传', icon: 'success' })
+      } catch (e) {
+        if (e instanceof Error && e.message === '取消选择') return
+        uni.showToast({ title: '上传失败', icon: 'none' })
+      }
+    },
+  })
+}
+
 async function loadPreview(params: { message_id?: string; canonical_name?: string }) {
   try {
     uni.showLoading({ title: '匹配公告与配图…', mask: true })
@@ -498,9 +527,8 @@ async function handleSave() {
           productId.value,
           editable.map((v) => ({
             id: v.id!,
-            spec: (v.spec || '').trim(),
-            unit: (v.unit || form.unit || '份').trim(),
-            unit_price: Number(v.unit_price) || 0,
+            variant_name: (v.variant_name || '').trim(),
+            cover_image: (v.cover_image || '').trim(),
           })),
         )
       }
@@ -787,11 +815,40 @@ function handleDelete() {
   color: $color-primary;
 }
 
+.variant-thumb-wrap {
+  flex-shrink: 0;
+
+  &.disabled {
+    opacity: 0.45;
+  }
+}
+
 .variant-thumb {
   width: 64rpx;
   height: 64rpx;
   border-radius: 8rpx;
   flex-shrink: 0;
+
+  &.placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: $color-bg;
+    border: 1rpx dashed $color-border;
+  }
+}
+
+.thumb-plus {
+  font-size: 32rpx;
+  color: $color-text-secondary;
+  line-height: 1;
+}
+
+.variant-name-input {
+  width: 100%;
+  font-size: 26rpx;
+  color: $color-text;
+  font-weight: 500;
 }
 
 .variant-name-wrap {

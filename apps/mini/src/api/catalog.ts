@@ -30,6 +30,7 @@ export function updateCatalogProductVariants(
     unit?: string
     unit_price?: number
     variant_name?: string
+    cover_image?: string
   }>,
 ) {
   return request<CatalogVariant[]>(`/api/v1/catalog/products/${productId}/variants`, {

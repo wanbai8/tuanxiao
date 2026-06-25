@@ -76,7 +76,7 @@
       </view>
 
       <view v-if="variants.length" class="section-head">
-        <text class="section-title">口味规格（{{ variants.length }}）</text>
+        <text class="section-title">口味（{{ variants.length }}）</text>
       </view>
       <view v-if="variants.length" class="variants-card card">
         <view
@@ -94,7 +94,6 @@
           />
           <view class="variant-body">
             <text class="variant-name">{{ v.variant_name }}</text>
-            <text v-if="v.spec" class="variant-spec">{{ v.spec }}</text>
           </view>
           <text class="variant-price">¥{{ formatPrice(v.unit_price) }}/{{ v.unit || product.unit }}</text>
         </view>

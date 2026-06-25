@@ -72,15 +72,15 @@ class CatalogVariantService:
                 self.db.add(hit)
             else:
                 hit.marker = row.marker
-                hit.variant_name = row.variant_name
                 if hit.source != "manual":
+                    hit.variant_name = row.variant_name
                     hit.spec = row.spec
                     hit.unit = row.unit
                     hit.unit_price = Decimal(str(row.unit_price))
+                    if cover:
+                        hit.cover_image = cover
                 hit.sort_order = row.sort_order
                 hit.source = source if hit.source != "manual" else hit.source
-                if cover:
-                    hit.cover_image = cover
             out.append(hit)
 
         prices = [float(r.unit_price) for r in parsed_rows if r.unit_price > 0]
@@ -112,6 +112,8 @@ class CatalogVariantService:
                 name = str(item["variant_name"]).strip()
                 if name:
                     row.variant_name = name[:128]
+            if item.get("cover_image") is not None:
+                row.cover_image = str(item["cover_image"]).strip()[:512]
             if item.get("spec") is not None:
                 row.spec = str(item["spec"]).strip()[:256]
             if item.get("unit") is not None:
