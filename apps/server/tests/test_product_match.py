@@ -115,6 +115,44 @@ def test_variant_suffix_name():
     assert hit[0].variant_name == "麻辣牛肉包"
 
 
+def test_parser_rule_jiangroubao_gets_variant():
+    from sqlalchemy import select
+
+    from shared.db.session import get_session_factory
+    from shared.models.user import User
+    from shared.services.subscription_service import SubscriptionService
+
+    db = get_session_factory()()
+    user = next(u for u in db.execute(select(User)).scalars() if SubscriptionService(db).list_for_user(u.id))
+    if user is None:
+        return
+    from analyzer.product_match import assess_catalog_match, order_fields_from_match
+
+    out = assess_catalog_match(db, user.id, "酱肉包", "份")
+    assert out.matched is not None
+    assert not out.needs_review
+    assert out.matched.catalog_variant_id is not None
+    name, spec, _, vid = order_fields_from_match(db, out.matched, fallback_name="酱肉包")
+    assert name == "世馨破酥包"
+    assert spec == "招牌酱肉包"
+    assert vid is not None
+    out2 = assess_catalog_match(db, user.id, "凤梨", "份")
+    assert out2.matched is not None
+    assert not out2.needs_review
+    assert "树上熟凤梨" in out2.matched.canonical_name
+    db.close()
+
+
+def test_parse_jiangrou_and_fengli():
+    from analyzer.rules import parse_order_text
+
+    raw = "@土特产店-小毛 一份酱肉包，一份凤梨"
+    drafts = parse_order_text(raw, "吕蘅")
+    assert len(drafts) == 2
+    names = {d.product_name for d in drafts}
+    assert names == {"酱肉包", "凤梨"}
+
+
 def test_assess_exact_match_ok():
     db = MagicMock()
     cat_id = uuid.uuid4()
@@ -127,7 +165,6 @@ def test_assess_exact_match_ok():
 
     def execute_side_effect(stmt):
         result = MagicMock()
-        # parser rule miss
         result.scalar_one_or_none.return_value = cat
         result.first.return_value = None
         result.scalars.return_value = iter([])

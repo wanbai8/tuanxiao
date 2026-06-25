@@ -714,7 +714,7 @@ class StatsService:
         if not ids:
             return []
         start, end = self._range_bounds(date_from, date_to)
-        return list(
+        lines = list(
             self.db.execute(
                 select(OrderLine)
                 .where(
@@ -727,6 +727,21 @@ class StatsService:
                 .order_by(OrderLine.message_at.desc())
             ).scalars()
         )
+        catalogs = self._load_catalog_map(user_id)
+        variants = self._load_variant_map(user_id)
+        by_name = variant_name_index(variants)
+        seen: set[tuple] = set()
+        out: list[OrderLine] = []
+        for line in lines:
+            _, spec, _ = resolve_order_line_display(
+                line, catalogs, variants, by_variant_name=by_name
+            )
+            key = dedupe_line_key(line, spec=spec)
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append(line)
+        return out
 
     def admin_order_lines(
         self,

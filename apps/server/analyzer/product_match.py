@@ -208,6 +208,78 @@ def _match_by_marker(
     return _variant_match_result(variant, cat, note=f"marker:{marker}")
 
 
+def _catalog_only_match(
+    cat: ProductCatalog,
+    *,
+    note: str,
+) -> ProductMatchResult:
+    return ProductMatchResult(
+        catalog_id=cat.id,
+        canonical_name=cat.canonical_name,
+        unit=cat.unit,
+        unit_price=cat.unit_price,
+        match_note=note,
+        review_status=REVIEW_AUTO_OK,
+    )
+
+
+def _enrich_with_variant(
+    db: Session,
+    user_id: uuid.UUID,
+    name: str,
+    cat: ProductCatalog,
+    *,
+    note: str,
+) -> ProductMatchResult:
+    """parser_rule / 无 variant 的 alias 命中后，再试口味后缀与编号。"""
+    suffix_row = _match_variant_suffix(db, user_id, name)
+    if suffix_row:
+        variant, hit_cat = suffix_row
+        if hit_cat.id == cat.id:
+            return _variant_match_result(variant, hit_cat, note=note)
+    base, mk = split_base_and_marker(name)
+    if mk:
+        by_marker = _match_by_marker(db, user_id, mk, base or cat.canonical_name)
+        if by_marker and by_marker.catalog_id == cat.id:
+            return by_marker
+    return _catalog_only_match(cat, note=note)
+
+
+def _fuzzy_match_catalog(
+    db: Session,
+    user_id: uuid.UUID,
+    name: str,
+) -> ProductMatchResult | None:
+    rows = list(
+        db.execute(
+            select(ProductCatalog).where(
+                ProductCatalog.user_id == user_id,
+                ProductCatalog.enabled.is_(True),
+            )
+        ).scalars()
+    )
+    hits = [r for r in rows if name in r.canonical_name or r.canonical_name in name]
+    if not hits:
+        return None
+    if len(hits) > 1:
+        suffix_hits = [r for r in hits if r.canonical_name.endswith(name) or name in r.canonical_name]
+        if len(suffix_hits) == 1:
+            hits = suffix_hits
+        else:
+            return None
+    row = hits[0]
+    review = REVIEW_AUTO_OK if (name in row.canonical_name and name != row.canonical_name) else REVIEW_PENDING
+    note = f"fuzzy_suffix:{name}" if review == REVIEW_AUTO_OK else f"fuzzy:{name}"
+    return ProductMatchResult(
+        catalog_id=row.id,
+        canonical_name=row.canonical_name,
+        unit=row.unit,
+        unit_price=row.unit_price,
+        match_note=note,
+        review_status=review,
+    )
+
+
 def _match_product_by_name(db: Session, user_id: uuid.UUID, name: str) -> ProductMatchResult | None:
     if not name:
         return None
@@ -226,13 +298,8 @@ def _match_product_by_name(db: Session, user_id: uuid.UUID, name: str) -> Produc
     if rules and rules.catalog_id:
         cat = db.get(ProductCatalog, rules.catalog_id)
         if cat and cat.enabled:
-            return ProductMatchResult(
-                catalog_id=cat.id,
-                canonical_name=cat.canonical_name,
-                unit=cat.unit,
-                unit_price=cat.unit_price,
-                match_note=f"parser_rule:{name}",
-                review_status=REVIEW_AUTO_OK,
+            return _enrich_with_variant(
+                db, user_id, name, cat, note=f"parser_rule:{name}"
             )
 
     alias_row = _match_alias_rows(db, user_id, name)
@@ -288,22 +355,9 @@ def _match_product_by_name(db: Session, user_id: uuid.UUID, name: str) -> Produc
             review_status=REVIEW_AUTO_OK,
         )
 
-    fuzzy = db.execute(
-        select(ProductCatalog).where(
-            ProductCatalog.user_id == user_id,
-            ProductCatalog.enabled.is_(True),
-        )
-    ).scalars()
-    for row in fuzzy:
-        if name in row.canonical_name or row.canonical_name in name:
-            return ProductMatchResult(
-                catalog_id=row.id,
-                canonical_name=row.canonical_name,
-                unit=row.unit,
-                unit_price=row.unit_price,
-                match_note=f"fuzzy:{name}",
-                review_status=REVIEW_PENDING,
-            )
+    fuzzy = _fuzzy_match_catalog(db, user_id, name)
+    if fuzzy:
+        return fuzzy
     return None
 
 
