@@ -597,7 +597,7 @@ class AnalyzerPipeline:
         match_note: str | None = None,
         unit_price_override: Decimal | None = None,
     ) -> tuple[int, set[uuid.UUID]]:
-        from analyzer.product_match import apply_match_to_draft
+        from analyzer.product_match import assess_catalog_match
 
         created = 0
         seen: set[tuple[str, str, int]] = set()
@@ -612,9 +612,12 @@ class AnalyzerPipeline:
             variant_id: uuid.UUID | None = None
             note = match_note
             price = unit_price_override
+            line_review = review_status
+            catalog_needs_review = False
 
             if owner_id:
-                matched = apply_match_to_draft(self.db, owner_id, d.product_name)
+                assess = assess_catalog_match(self.db, owner_id, d.product_name or "", unit)
+                matched = assess.matched
                 if matched:
                     cid = matched.catalog_id
                     variant_id = matched.catalog_variant_id
@@ -623,10 +626,15 @@ class AnalyzerPipeline:
                         price = matched.unit_price
                     if parse_source == PARSE_SOURCE_RULE:
                         product_name = matched.canonical_name
-                        if matched.review_status:
-                            review_status = matched.review_status
-                elif parse_source == PARSE_SOURCE_RULE and review_status == REVIEW_AUTO_OK:
-                    review_status = REVIEW_PENDING
+                    if assess.needs_review:
+                        catalog_needs_review = True
+                        line_review = REVIEW_PENDING
+                        note = assess.reason if not note else f"{note};{assess.reason}"
+                    elif matched.review_status:
+                        line_review = matched.review_status
+                elif parse_source == PARSE_SOURCE_RULE and line_review == REVIEW_AUTO_OK:
+                    catalog_needs_review = True
+                    line_review = REVIEW_PENDING
                     note = note or "unknown_product"
 
             if not is_plausible_order_line(product_name, qty_val, msg.content):
@@ -637,18 +645,18 @@ class AnalyzerPipeline:
             seen.add(key)
 
             conf_val = float(getattr(d, "confidence", 0.9))
-            if conf_val > AUTO_REVIEW_CONFIDENCE and not qty_review:
+            needs_review = (
+                catalog_needs_review
+                or bool(getattr(d, "needs_review", False))
+                or qty_review
+                or line_review == REVIEW_PENDING
+            )
+            if needs_review:
+                line_status = REVIEW_PENDING
+            elif conf_val > AUTO_REVIEW_CONFIDENCE:
                 line_status = REVIEW_AUTO_OK
-                needs_review = False
             else:
-                line_status = review_status
-                needs_review = (
-                    line_status == REVIEW_PENDING
-                    or bool(getattr(d, "needs_review", False))
-                    or qty_review
-                )
-                if needs_review:
-                    line_status = REVIEW_PENDING
+                line_status = line_review
             conf = bucket_from_score(conf_val, force_review=needs_review)
             amount = Decimal(0)
             if price and price > 0:

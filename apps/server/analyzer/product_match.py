@@ -9,9 +9,12 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from analyzer.quantity import normalize_unit
 from analyzer.trust import REVIEW_AUTO_OK, REVIEW_PENDING
 from shared.models.product_catalog import CatalogProductVariant, ProductAlias, ProductCatalog
 from shared.models.parser_rule import ParserRule
+
+_WEIGHT_UNITS = frozenset({"斤", "公斤", "千克", "克", "两"})
 
 
 @dataclass(frozen=True)
@@ -24,6 +27,42 @@ class ProductMatchResult:
     review_status: str | None = None
     catalog_variant_id: uuid.UUID | None = None
     variant_name: str | None = None
+
+
+@dataclass(frozen=True)
+class CatalogAssessResult:
+    matched: ProductMatchResult | None
+    needs_review: bool
+    reason: str | None = None
+
+
+def units_compatible(order_unit: str, catalog_unit: str) -> bool:
+    ou = normalize_unit(order_unit)
+    cu = normalize_unit(catalog_unit)
+    if ou == cu:
+        return True
+    return ou in _WEIGHT_UNITS and cu in _WEIGHT_UNITS
+
+
+def assess_catalog_match(
+    db: Session,
+    user_id: uuid.UUID,
+    raw_name: str,
+    order_unit: str,
+) -> CatalogAssessResult:
+    """品名 + 单位与产品库比对；对不上则 needs_review。"""
+    matched = match_product(db, user_id, raw_name)
+    if matched is None:
+        return CatalogAssessResult(None, True, "unknown_product")
+
+    reasons: list[str] = []
+    if matched.review_status == REVIEW_PENDING:
+        reasons.append("fuzzy_name")
+    if not units_compatible(order_unit, matched.unit):
+        reasons.append("unit_mismatch")
+    if reasons:
+        return CatalogAssessResult(matched, True, ";".join(reasons))
+    return CatalogAssessResult(matched, False, None)
 
 
 def match_product(db: Session, user_id: uuid.UUID, raw_name: str) -> ProductMatchResult | None:
@@ -132,3 +171,8 @@ def apply_match_to_draft(db: Session, user_id: uuid.UUID, raw_name: str) -> Prod
         return match_product(db, user_id, raw_name)
     except Exception:
         return None
+
+
+# ponytail: 重量单位互通；份/个等不互认
+assert units_compatible("斤", "公斤")
+assert not units_compatible("份", "个")
