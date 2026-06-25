@@ -11,6 +11,7 @@ from api.routers.admin import (
     broadcasts as admin_broadcasts,
     catalog as admin_catalog,
     chats as admin_chats,
+    cursor_agent_chat as admin_cursor_agent_chat,
     dashboard,
     settings as admin_settings,
     stats as admin_stats,
@@ -71,6 +72,7 @@ def create_app() -> FastAPI:
     app.include_router(admin_broadcasts.router, prefix="/api/v1/admin")
     app.include_router(admin_stats.router, prefix="/api/v1/admin")
     app.include_router(admin_system.router, prefix="/api/v1/admin")
+    app.include_router(admin_cursor_agent_chat.router, prefix="/api/v1/admin")
     return app
 
 

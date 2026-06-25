@@ -135,12 +135,75 @@ def prompt_once(
         raise CursorAgentError(f"Agent 启动失败: {exc.message}") from exc
 
     latency_ms = int((time.perf_counter() - started) * 1000)
+    return _result_from_run(run, latency_ms=latency_ms, model=settings.model)
+
+
+def _agent_options(settings: CursorAgentSettings, api_key: str) -> object:
+    from cursor_sdk import AgentOptions, LocalAgentOptions
+
+    return AgentOptions(
+        api_key=api_key,
+        model=settings.model,
+        local=LocalAgentOptions(cwd=str(settings.workspace)),
+    )
+
+
+def create_chat_agent(*, settings: CursorAgentSettings, api_key: str | None = None) -> str:
+    """创建可多轮对话的 Cursor Agent，返回 agent_id。"""
+    if not settings.enabled:
+        raise CursorAgentNotConfiguredError("管理端已关闭 Cursor Agent")
+    _use_direct_http()
+    key = (api_key or resolve_api_key()).strip()
+    if not settings.workspace.is_dir():
+        raise CursorAgentError(f"工作目录不存在: {settings.workspace}")
+    try:
+        from cursor_sdk import Agent, CursorAgentError as SdkError
+    except ImportError as exc:
+        raise CursorAgentError("未安装 cursor-sdk") from exc
+    try:
+        agent = Agent.create(_agent_options(settings, key))
+        return agent.agent_id
+    except SdkError as exc:
+        raise CursorAgentError(f"Agent 创建失败: {exc.message}") from exc
+
+
+def send_chat_message(
+    agent_id: str,
+    message: str,
+    *,
+    settings: CursorAgentSettings,
+    api_key: str | None = None,
+) -> CursorPromptResult:
+    """向已有 Agent 发送一条消息并等待回复。"""
+    if not settings.enabled:
+        raise CursorAgentNotConfiguredError("管理端已关闭 Cursor Agent")
+    _use_direct_http()
+    key = (api_key or resolve_api_key()).strip()
+    if not settings.workspace.is_dir():
+        raise CursorAgentError(f"工作目录不存在: {settings.workspace}")
+    try:
+        from cursor_sdk import Agent, CursorAgentError as SdkError
+    except ImportError as exc:
+        raise CursorAgentError("未安装 cursor-sdk") from exc
+
+    started = time.perf_counter()
+    try:
+        agent = Agent.resume(agent_id, _agent_options(settings, key))
+        run = agent.send(message.strip())
+        result = run.wait()
+    except SdkError as exc:
+        raise CursorAgentError(f"Agent 对话失败: {exc.message}") from exc
+
+    latency_ms = int((time.perf_counter() - started) * 1000)
+    return _result_from_run(result, latency_ms=latency_ms, model=settings.model)
+
+
+def _result_from_run(run: object, *, latency_ms: int, model: str) -> CursorPromptResult:
     status = getattr(run, "status", "unknown") or "unknown"
     if status == "error":
-        raise CursorAgentError(f"Agent 执行失败（run status=error）")
-
+        raise CursorAgentError("Agent 执行失败（run status=error）")
     text = _extract_result_text(run)
-    return CursorPromptResult(text=text, status=status, latency_ms=latency_ms, model=settings.model)
+    return CursorPromptResult(text=text, status=str(status), latency_ms=latency_ms, model=model)
 
 
 def prompt_json(

@@ -10,6 +10,7 @@ import {
   Setting,
   Monitor,
   SwitchButton,
+  Cpu,
 } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 
@@ -30,6 +31,7 @@ const menus = [
   { path: '/catalog/products', title: '产品库', icon: DocumentChecked },
   { path: '/analyze/replay', title: '重跑解析', icon: DocumentChecked },
   { path: '/broadcasts', title: '群发审计', icon: Promotion },
+  { path: '/agent/chat', title: 'Agent 助手', icon: Cpu },
   { path: '/system/settings', title: '系统配置', icon: Setting },
   { path: '/system/status', title: '服务状态', icon: Monitor },
 ]

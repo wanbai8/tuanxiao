@@ -101,3 +101,6 @@ export const systemApi = {
   status: () =>
     api<{ items: { name: string; status: string; detail: string }[] }>('/api/v1/admin/system/status'),
 }
+
+export { agentChatApi } from './agent-chat'
+export type { AgentChatMessage, AgentChatSession } from './agent-chat'

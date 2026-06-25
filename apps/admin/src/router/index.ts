@@ -25,6 +25,7 @@ const router = createRouter({
         { path: 'catalog/products', name: 'catalog-products', component: () => import('@/views/catalog/ProductList.vue'), meta: { title: '产品库' } },
         { path: 'analyze/replay', name: 'analyze-replay', component: () => import('@/views/analyze/ReplayTool.vue'), meta: { title: '重跑解析' } },
         { path: 'broadcasts', name: 'broadcasts', component: () => import('@/views/broadcasts/AuditLog.vue'), meta: { title: '群发审计' } },
+        { path: 'agent/chat', name: 'agent-chat', component: () => import('@/views/agent/Chat.vue'), meta: { title: 'Agent 助手' } },
         { path: 'system/settings', name: 'system-settings', component: () => import('@/views/system/Settings.vue'), meta: { title: '系统配置' } },
         { path: 'system/status', name: 'system-status', component: () => import('@/views/system/Status.vue'), meta: { title: '服务状态' } },
       ],
