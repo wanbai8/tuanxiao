@@ -35,3 +35,21 @@ apps/mini/dist/
 # OS
 .DS_Store
 logs/
+
+# 运行时导出 / 打包产物（勿入库）
+apps/data/exports/
+**/*.xlsx
+**/*.csv
+!apps/data/catalog/**
+
+# 品牌素材中间稿（入库仅保留 icon-*.png / icon.svg）
+assets/brand/brand-full-trim.png
+assets/brand/icon-trim.png
+assets/brand/icon-from-ref-*
+assets/brand/icon-extracted-*
+assets/brand/icon-1024.png
+assets/brand/logo-mark.svg
+assets/brand/miniapp-*
+assets/brand/render.html
+assets/brand/web-title.*
+assets/brand/favicon.png
