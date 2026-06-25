@@ -139,6 +139,34 @@ class AliasCreateRequest(BaseModel):
     alias: str = Field(min_length=1, max_length=256)
 
 
+class CatalogAnnouncementSummary(BaseModel):
+    message_id: str
+    chat_id: str
+    chat_name: str = ""
+    title: str
+    preview: str = ""
+    sent_at: datetime | None = None
+
+
+class CatalogAnnouncementPreview(BaseModel):
+    found: bool
+    message_id: str | None = None
+    chat_id: str | None = None
+    chat_name: str = ""
+    sent_at: datetime | None = None
+    title: str = ""
+    canonical_name: str = ""
+    short_desc: str = ""
+    detail: str = ""
+    spec: str = ""
+    unit: str = "份"
+    unit_price: float = 0
+    tags: list[str] = Field(default_factory=list)
+    announcement: str = ""
+    cover_image: str = ""
+    images: list[str] = Field(default_factory=list)
+
+
 class CatalogProductBody(BaseModel):
     """小程序团长创建产品（user_id 取自登录态）。"""
 

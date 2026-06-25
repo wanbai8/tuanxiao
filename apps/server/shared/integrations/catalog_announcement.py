@@ -50,6 +50,8 @@ PRICE_RE = re.compile(
     re.I,
 )
 SPEC_RE = re.compile(r"规格[：:]\s*([^\n💰⏰]+)")
+BAOZI_SPEC_RE = re.compile(r"包子规格[：:]\s*([^\n]+)")
+VARIANT_WEIGHT_RE = re.compile(r"[（(](\d+(?:\.\d+)?\s*克\s*/\s*个)[）)]")
 UNIT_ALIASES = {
     "公斤": "公斤",
     "kg": "公斤",
@@ -236,6 +238,41 @@ def _is_good_alias(c: str, canonical: str, keywords: list[str]) -> bool:
     return True
 
 
+def _normalize_spec_text(raw: str) -> str:
+    t = EMOJI_RE.sub("", raw or "")
+    t = re.sub(r"\s+", " ", t).strip()
+    return t[:128]
+
+
+def _extract_spec(text: str) -> str:
+    """提取规格：包子规格行 + 编号口味单独克重。"""
+    parts: list[str] = []
+    m = BAOZI_SPEC_RE.search(text) or SPEC_RE.search(text)
+    if m:
+        parts.append(_normalize_spec_text(m.group(1)))
+
+    from shared.integrations.catalog_variants import _VARIANT_LINE, normalize_marker
+
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        vm = VARIANT_WEIGHT_RE.search(line)
+        if not vm:
+            continue
+        weight = re.sub(r"\s+", "", vm.group(1))
+        vm_line = _VARIANT_LINE.match(line)
+        name = (vm_line.group("name").strip() if vm_line else "").strip()
+        if name:
+            marker_m = re.match(r"^([\u2460-\u2473①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳]|\d{1,2})", line)
+            marker = normalize_marker(marker_m.group(1)) if marker_m else ""
+            label = f"{marker}{name}" if marker else name
+            entry = f"{label}：{weight}"
+            if entry not in parts:
+                parts.append(entry)
+    return "；".join(parts)[:256]
+
+
 def _extract_price_unit(text: str) -> tuple[float | None, str]:
     best_price: float | None = None
     best_unit = ""
@@ -345,7 +382,7 @@ def parse_announcement(text: str, canonical: str) -> ParsedAnnouncement:
     raw = text.strip()
     price, unit = _extract_price_unit(raw)
     spec_m = SPEC_RE.search(raw)
-    spec = _clean_alias(spec_m.group(1)) if spec_m else ""
+    spec = _extract_spec(raw) if (BAOZI_SPEC_RE.search(raw) or spec_m) else ""
     return ParsedAnnouncement(
         raw_text=raw,
         short_desc=_extract_short_desc(raw, canonical),

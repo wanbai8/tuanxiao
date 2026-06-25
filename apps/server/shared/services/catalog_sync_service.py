@@ -221,10 +221,27 @@ class CatalogSyncService:
             if pub_at and pub_at.tzinfo is None:
                 pub_at = pub_at.replace(tzinfo=timezone.utc)
 
+            from shared.integrations.catalog_announcement_images import resolve_announcement_images
+            from shared.services.catalog_announcement_lookup import AnnouncementHit
+
+            hit = AnnouncementHit(
+                message_id=msg.id,
+                chat_id=msg.chat_id,
+                chat_name="",
+                sent_at=pub_at,
+                title=extract_announcement_product_title(body) or product.canonical_name,
+                content=body,
+            )
+            imgs = resolve_announcement_images(self.db, hit, product.canonical_name)
+
             update_fields: dict = {
                 "last_published_at": pub_at,
                 "detail": detail,
             }
+            if imgs.cover_image:
+                update_fields["cover_image"] = imgs.cover_image
+            if imgs.images:
+                update_fields["images"] = imgs.images
             if parsed.short_desc:
                 update_fields["short_desc"] = parsed.short_desc
             if parsed.spec:

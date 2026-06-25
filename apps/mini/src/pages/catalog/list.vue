@@ -108,7 +108,16 @@ function formatPublished(iso: string | null) {
 }
 
 function goCreate() {
-  uni.navigateTo({ url: '/pages/catalog/edit' })
+  uni.showActionSheet({
+    itemList: ['从群聊新增', '手动新增'],
+    success: (res) => {
+      if (res.tapIndex === 0) {
+        uni.navigateTo({ url: '/pages/catalog/from-chat' })
+      } else {
+        uni.navigateTo({ url: '/pages/catalog/edit' })
+      }
+    },
+  })
 }
 
 function goDetail(id: string) {

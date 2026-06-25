@@ -10,12 +10,20 @@ from shared.models.product_catalog import CatalogListing, ProductCatalog
 from shared.models.user import User
 from shared.schemas.catalog import (
     AliasCreateRequest,
+    CatalogAnnouncementPreview,
+    CatalogAnnouncementSummary,
     CatalogListingBody,
     CatalogListingOut,
     CatalogListingUpdate,
     CatalogProductBody,
     CatalogProductOut,
     CatalogProductUpdate,
+)
+from shared.integrations.catalog_announcement_images import resolve_announcement_images
+from shared.services.catalog_announcement_lookup import (
+    find_announcement_for_product,
+    list_recent_announcements,
+    preview_product_fields,
 )
 from shared.services.catalog_service import CatalogService
 
@@ -200,3 +208,64 @@ def update_listing(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权访问")
     updated = CatalogService(db).update_listing(UUID(listing_id), **body.model_dump(exclude_unset=True))
     return _listing_out(updated)
+
+
+def _preview_out(hit, fields: dict) -> CatalogAnnouncementPreview:
+    return CatalogAnnouncementPreview(
+        found=True,
+        message_id=str(hit.message_id),
+        chat_id=str(hit.chat_id),
+        chat_name=hit.chat_name,
+        sent_at=hit.sent_at,
+        title=hit.title,
+        **fields,
+    )
+
+
+@router.get("/announcements", response_model=list[CatalogAnnouncementSummary])
+def list_announcements(
+    limit: int = Query(default=30, ge=1, le=80),
+    lookback_hours: int = Query(default=168, ge=24, le=720),
+    db: Session = Depends(get_database),
+    user: User = Depends(get_current_leader),
+) -> list[CatalogAnnouncementSummary]:
+    rows = list_recent_announcements(db, user.id, lookback_hours=lookback_hours, limit=limit)
+    out: list[CatalogAnnouncementSummary] = []
+    for hit in rows:
+        preview = (hit.content or "").replace("\n", " ")[:80]
+        out.append(
+            CatalogAnnouncementSummary(
+                message_id=str(hit.message_id),
+                chat_id=str(hit.chat_id),
+                chat_name=hit.chat_name,
+                title=hit.title,
+                preview=preview,
+                sent_at=hit.sent_at,
+            )
+        )
+    return out
+
+
+@router.get("/announcements/preview", response_model=CatalogAnnouncementPreview)
+def preview_announcement(
+    canonical_name: str = Query(default=""),
+    message_id: str | None = Query(default=None),
+    lookback_hours: int = Query(default=168, ge=24, le=720),
+    db: Session = Depends(get_database),
+    user: User = Depends(get_current_leader),
+) -> CatalogAnnouncementPreview:
+    mid = UUID(message_id) if message_id else None
+    hit = find_announcement_for_product(
+        db,
+        user.id,
+        canonical_name.strip(),
+        lookback_hours=lookback_hours,
+        message_id=mid,
+    )
+    if not hit:
+        return CatalogAnnouncementPreview(found=False)
+    fields = preview_product_fields(canonical_name.strip() or hit.title, hit.content)
+    imgs = resolve_announcement_images(db, hit, fields.get("canonical_name") or canonical_name.strip() or hit.title)
+    fields["cover_image"] = imgs.cover_image
+    fields["images"] = imgs.images or []
+    return _preview_out(hit, fields)

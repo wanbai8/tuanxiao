@@ -187,3 +187,31 @@ export interface CatalogListing {
   announcement: string
   created_at?: string
 }
+
+export interface CatalogAnnouncementSummary {
+  message_id: string
+  chat_id: string
+  chat_name: string
+  title: string
+  preview: string
+  sent_at: string | null
+}
+
+export interface CatalogAnnouncementPreview {
+  found: boolean
+  message_id?: string | null
+  chat_id?: string | null
+  chat_name?: string
+  sent_at?: string | null
+  title?: string
+  canonical_name?: string
+  short_desc?: string
+  detail?: string
+  spec?: string
+  unit?: string
+  unit_price?: number
+  tags?: string[]
+  announcement?: string
+  cover_image?: string
+  images?: string[]
+}

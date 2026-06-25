@@ -1,6 +1,9 @@
 <template>
   <view class="page-root">
     <view class="page-body">
+      <view v-if="chatSourceHint" class="source-banner card">
+        <text class="source-text">已匹配群公告：{{ chatSourceHint }}</text>
+      </view>
       <view class="form card">
       <view class="field cover-field">
         <text class="label">封面图</text>
@@ -10,7 +13,7 @@
             class="cover-preview"
             :src="form.cover_image"
             mode="aspectFill"
-            @tap="previewCover"
+            @tap="previewImages(0)"
           />
           <view v-else class="cover-placeholder" @tap="pickCover">
             <text>+ 添加封面</text>
@@ -22,6 +25,27 @@
             </button>
           </view>
         </view>
+        <scroll-view
+          v-if="form.images.length > 1"
+          class="gallery-scroll"
+          scroll-x
+          enable-flex
+        >
+          <view class="gallery-row">
+            <view
+              v-for="(url, idx) in form.images"
+              :key="url"
+              class="gallery-thumb-wrap"
+              :class="{ active: url === form.cover_image }"
+              @tap="setCover(url, idx)"
+            >
+              <image class="gallery-thumb" :src="url" mode="aspectFill" />
+            </view>
+          </view>
+        </scroll-view>
+        <text v-if="form.images.length > 1" class="gallery-hint">
+          共 {{ form.images.length }} 张开团配图，点击可设为封面
+        </text>
       </view>
       <view class="field">
         <text class="label required">产品名称</text>
@@ -89,6 +113,14 @@
     </view>
 
     <view class="footer-float">
+      <button
+        v-if="isEdit"
+        class="refresh-btn btn-outline"
+        :loading="refreshing"
+        @tap="refreshFromChat"
+      >
+        从群里重新获取
+      </button>
       <button class="save-btn btn-primary" :loading="saving" @tap="handleSave">保存</button>
       <text v-if="isEdit" class="delete-link" @tap="handleDelete">删除产品</text>
     </view>
@@ -102,15 +134,19 @@ import {
   createCatalogProduct,
   deleteCatalogProduct,
   fetchCatalogProduct,
+  previewAnnouncementFromChat,
   updateCatalogProduct,
 } from '@/api/catalog'
 import { pickAndUploadImage } from '@/api/upload'
 import { toastApiError } from '@/utils/api-helpers'
-import type { CatalogProductStatus } from '@/types/business'
+import type { CatalogAnnouncementPreview, CatalogProductStatus } from '@/types/business'
 
 const productId = ref('')
+const fromMessageId = ref('')
 const isEdit = computed(() => !!productId.value)
 const saving = ref(false)
+const refreshing = ref(false)
+const chatSourceHint = ref('')
 
 const statusOptions: CatalogProductStatus[] = ['active', 'draft', 'off_shelf', 'archived']
 const statusLabels = ['在售', '草稿', '下架', '归档']
@@ -125,6 +161,7 @@ const form = reactive({
   detail: '',
   sku_code: '',
   cover_image: '',
+  images: [] as string[],
   status: 'active' as CatalogProductStatus,
   enabled: true,
   remark: '',
@@ -136,29 +173,124 @@ const statusIndex = computed(() =>
 
 onLoad(async (query) => {
   productId.value = String(query?.id || '')
+  fromMessageId.value = String(query?.from_message_id || '')
+  const presetName = decodeURIComponent(String(query?.canonical_name || '')).trim()
+  if (presetName) form.canonical_name = presetName
+
   if (productId.value) {
     uni.setNavigationBarTitle({ title: '编辑产品' })
     try {
       const p = await fetchCatalogProduct(productId.value)
-      form.canonical_name = p.canonical_name
-      form.unit = p.unit || '份'
-      form.unit_price = String(p.unit_price ?? '')
-      form.spec = p.spec || ''
-      form.category = p.category || ''
-      form.short_desc = p.short_desc || ''
-      form.detail = p.detail || ''
-      form.sku_code = p.sku_code || ''
-      form.cover_image = p.cover_image || ''
-      form.status = p.status
-      form.enabled = p.enabled
-      form.remark = p.remark || ''
+      applyProduct(p)
     } catch (e) {
       toastApiError(e, '加载失败')
     }
+  } else if (fromMessageId.value || presetName) {
+    uni.setNavigationBarTitle({ title: '从群聊新增' })
+    await loadPreview({
+      message_id: fromMessageId.value || undefined,
+      canonical_name: presetName || form.canonical_name.trim(),
+    })
   } else {
     uni.setNavigationBarTitle({ title: '新建产品' })
   }
 })
+
+function applyProduct(p: {
+  canonical_name: string
+  unit: string
+  unit_price: number
+  spec: string
+  category: string
+  short_desc: string
+  detail: string
+  sku_code: string
+  cover_image: string
+  images?: string[]
+  status: CatalogProductStatus
+  enabled: boolean
+  remark: string
+}) {
+  form.canonical_name = p.canonical_name
+  form.unit = p.unit || '份'
+  form.unit_price = String(p.unit_price ?? '')
+  form.spec = p.spec || ''
+  form.category = p.category || ''
+  form.short_desc = p.short_desc || ''
+  form.detail = p.detail || ''
+  form.sku_code = p.sku_code || ''
+  form.cover_image = p.cover_image || ''
+  form.images = [...(p.images || [])]
+  form.status = p.status
+  form.enabled = p.enabled
+  form.remark = p.remark || ''
+}
+
+function applyPreview(preview: CatalogAnnouncementPreview) {
+  const userName = form.canonical_name.trim()
+  if (preview.short_desc) form.short_desc = preview.short_desc
+  if (preview.detail) form.detail = preview.detail
+  if (preview.spec) form.spec = preview.spec
+  if (preview.unit) form.unit = preview.unit
+  if (preview.unit_price != null) form.unit_price = String(preview.unit_price)
+  if (preview.cover_image) form.cover_image = preview.cover_image
+  if (preview.images?.length) {
+    form.images = [...preview.images]
+    if (!form.cover_image) form.cover_image = preview.images[0]
+  }
+  if (userName) {
+    form.canonical_name = userName
+  } else if (preview.canonical_name) {
+    form.canonical_name = preview.canonical_name
+  }
+  const parts = [userName || preview.title, preview.chat_name].filter(Boolean)
+  chatSourceHint.value = parts.join(' · ')
+  if (preview.message_id) fromMessageId.value = preview.message_id
+}
+
+async function loadPreview(params: { message_id?: string; canonical_name?: string }) {
+  try {
+    uni.showLoading({ title: '匹配公告与配图…', mask: true })
+    const preview = await previewAnnouncementFromChat(params)
+    if (!preview.found) {
+      uni.showToast({ title: '未找到匹配的开团公告', icon: 'none' })
+      return
+    }
+    applyPreview(preview)
+  } catch (e) {
+    toastApiError(e, '获取失败')
+  } finally {
+    uni.hideLoading()
+  }
+}
+
+async function refreshFromChat() {
+  const name = form.canonical_name.trim()
+  if (!name) {
+    uni.showToast({ title: '请先填写产品名称', icon: 'none' })
+    return
+  }
+  refreshing.value = true
+  try {
+    const preview = await previewAnnouncementFromChat({ canonical_name: name })
+    if (!preview.found) {
+      uni.showToast({ title: '未找到匹配的开团公告', icon: 'none' })
+      return
+    }
+    const label = [preview.title, preview.chat_name].filter(Boolean).join(' · ')
+    uni.showModal({
+      title: '从群里重新获取',
+      content: `匹配到「${label || name}」，是否覆盖介绍、规格与价格？`,
+      success: (res) => {
+        if (res.confirm) applyPreview(preview)
+      },
+    })
+  } catch (e) {
+    toastApiError(e, '获取失败')
+  } finally {
+    refreshing.value = false
+  }
+}
 
 function onStatusChange(e: { detail: { value: number } }) {
   form.status = statusOptions[e.detail.value] || 'active'
@@ -182,9 +314,15 @@ function clearCover() {
   form.cover_image = ''
 }
 
-function previewCover() {
-  if (!form.cover_image) return
-  uni.previewImage({ urls: [form.cover_image] })
+function setCover(url: string, idx: number) {
+  form.cover_image = url
+  previewImages(idx)
+}
+
+function previewImages(start = 0) {
+  const urls = form.images.length ? form.images : form.cover_image ? [form.cover_image] : []
+  if (!urls.length) return
+  uni.previewImage({ urls, current: urls[start] || urls[0] })
 }
 
 async function handleSave() {
@@ -210,6 +348,7 @@ async function handleSave() {
       detail: form.detail.trim(),
       sku_code: form.sku_code.trim(),
       cover_image: form.cover_image.trim(),
+      images: form.images,
       status: form.status,
       enabled: form.enabled,
       remark: form.remark.trim(),
@@ -264,7 +403,19 @@ function handleDelete() {
 
 .page-body {
   padding: 24rpx;
-  padding-bottom: calc(320rpx + env(safe-area-inset-bottom));
+  padding-bottom: calc(380rpx + env(safe-area-inset-bottom));
+}
+
+.source-banner {
+  padding: 20rpx 28rpx;
+  margin-bottom: 16rpx;
+  background: linear-gradient(135deg, rgba(197, 142, 75, 0.12), #fff);
+}
+
+.source-text {
+  font-size: 24rpx;
+  color: $color-primary;
+  line-height: 1.5;
 }
 
 .form {
@@ -375,6 +526,43 @@ function handleDelete() {
   }
 }
 
+.gallery-scroll {
+  margin-top: 16rpx;
+  width: 100%;
+  white-space: nowrap;
+}
+
+.gallery-row {
+  display: flex;
+  gap: 12rpx;
+  padding: 4rpx 0;
+}
+
+.gallery-thumb-wrap {
+  flex-shrink: 0;
+  width: 120rpx;
+  height: 120rpx;
+  border-radius: 10rpx;
+  overflow: hidden;
+  border: 2rpx solid transparent;
+
+  &.active {
+    border-color: $color-primary;
+  }
+}
+
+.gallery-thumb {
+  width: 100%;
+  height: 100%;
+}
+
+.gallery-hint {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: $color-text-secondary;
+}
+
 .footer-float {
   position: fixed;
   left: 0;
@@ -387,6 +575,23 @@ function handleDelete() {
   background: #fff;
   border-top: 1rpx solid $color-border;
   box-shadow: 0 -8rpx 32rpx rgba(0, 0, 0, 0.06);
+}
+
+.refresh-btn {
+  width: 100%;
+  height: 80rpx;
+  line-height: 80rpx;
+  font-size: 28rpx;
+  border-radius: 40rpx;
+  margin: 0 0 16rpx;
+  padding: 0;
+  background: #fff;
+  color: $color-primary;
+  border: 1rpx solid $color-primary;
+
+  &::after {
+    border: none;
+  }
 }
 
 .save-btn {

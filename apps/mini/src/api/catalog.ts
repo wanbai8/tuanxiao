@@ -1,5 +1,10 @@
 import { request } from './http'
-import type { CatalogListing, CatalogProduct } from '@/types/business'
+import type {
+  CatalogAnnouncementPreview,
+  CatalogAnnouncementSummary,
+  CatalogListing,
+  CatalogProduct,
+} from '@/types/business'
 
 export function fetchCatalogProducts() {
   return request<CatalogProduct[]>('/api/v1/catalog/products', { auth: true })
@@ -65,4 +70,29 @@ export function closeCatalogListing(id: string) {
     data: { status: 'closed' },
     auth: true,
   })
+}
+
+export function fetchRecentAnnouncements(limit = 30) {
+  return request<CatalogAnnouncementSummary[]>(
+    `/api/v1/catalog/announcements?limit=${limit}`,
+    { auth: true },
+  )
+}
+
+export function previewAnnouncementFromChat(params: {
+  canonical_name?: string
+  message_id?: string
+}) {
+  const parts: string[] = []
+  if (params.canonical_name) {
+    parts.push(`canonical_name=${encodeURIComponent(params.canonical_name)}`)
+  }
+  if (params.message_id) {
+    parts.push(`message_id=${encodeURIComponent(params.message_id)}`)
+  }
+  const q = parts.length ? `?${parts.join('&')}` : ''
+  return request<CatalogAnnouncementPreview>(
+    `/api/v1/catalog/announcements/preview${q}`,
+    { auth: true, timeout: 120_000 },
+  )
 }

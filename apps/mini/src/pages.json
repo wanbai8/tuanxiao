@@ -111,6 +111,13 @@
       }
     },
     {
+      "path": "pages/catalog/from-chat",
+      "style": {
+        "navigationBarTitleText": "从群聊新增",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
       "path": "pages/catalog/edit",
       "style": {
         "navigationBarTitleText": "编辑产品"
