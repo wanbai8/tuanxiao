@@ -125,6 +125,7 @@ class CatalogService:
         *,
         source: str = "manual",
         order_line_id: uuid.UUID | None = None,
+        catalog_variant_id: uuid.UUID | None = None,
     ) -> ProductAlias:
         text = alias.strip()
         if not text:
@@ -134,6 +135,7 @@ class CatalogService:
         ).scalar_one_or_none()
         if existing:
             existing.catalog_id = catalog_id
+            existing.catalog_variant_id = catalog_variant_id
             existing.source = source
             self.db.commit()
             alias_row = existing
@@ -142,6 +144,7 @@ class CatalogService:
                 id=uuid.uuid4(),
                 user_id=user_id,
                 catalog_id=catalog_id,
+                catalog_variant_id=catalog_variant_id,
                 alias=text,
                 source=source,
             )

@@ -256,6 +256,17 @@ class CatalogSyncService:
             self.catalog.update(product.id, **update_fields)
             result.products_updated += 1
 
+            from shared.services.catalog_variant_service import CatalogVariantService
+
+            variant_svc = CatalogVariantService(self.db)
+            variants = variant_svc.upsert_from_announcement(
+                user_id,
+                product.id,
+                body,
+                image_urls=imgs.images or [],
+            )
+            result.aliases_added += len(variants)
+
             self.catalog.create_listing(
                 user_id,
                 product.id,
@@ -279,7 +290,34 @@ class CatalogSyncService:
 
             variant_map = parse_variant_index_from_announcement(body)
             base = _infer_variant_base(body, product.canonical_name)
+            for v in variants:
+                try:
+                    self.catalog.add_alias(
+                        user_id,
+                        product.id,
+                        v.variant_name,
+                        source="announcement",
+                        catalog_variant_id=v.id,
+                    )
+                    alias_added += 1
+                except Exception:
+                    pass
+                if v.marker and base:
+                    combo = f"{base}{v.marker}"
+                    try:
+                        self.catalog.add_alias(
+                            user_id,
+                            product.id,
+                            combo,
+                            source="announcement",
+                            catalog_variant_id=v.id,
+                        )
+                        alias_added += 1
+                    except Exception:
+                        pass
             for marker, name in variant_map.items():
+                if any(v.marker == marker for v in variants):
+                    continue
                 try:
                     self.catalog.add_alias(user_id, product.id, name, source="announcement")
                     alias_added += 1

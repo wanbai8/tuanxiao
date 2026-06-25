@@ -27,6 +27,7 @@ ORDER_AUDITS = "order_audits"
 CATALOG_PRODUCTS = "catalog_products"
 CATALOG_ALIASES = "catalog_aliases"
 CATALOG_LISTINGS = "catalog_listings"
+CATALOG_VARIANTS = "catalog_product_variants"
 PARSER_RULES = "parser_rules"
 
 # stat — 统计快照

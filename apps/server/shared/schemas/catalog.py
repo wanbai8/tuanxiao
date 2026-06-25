@@ -165,6 +165,19 @@ class CatalogAnnouncementPreview(BaseModel):
     announcement: str = ""
     cover_image: str = ""
     images: list[str] = Field(default_factory=list)
+    variants: list["CatalogVariantOut"] = Field(default_factory=list)
+
+
+class CatalogVariantOut(BaseModel):
+    id: str | None = None
+    marker: str = ""
+    variant_name: str
+    spec: str = ""
+    unit: str = "份"
+    unit_price: float = 0
+    cover_image: str = ""
+    sort_order: int = 0
+    enabled: bool = True
 
 
 class CatalogProductBody(BaseModel):

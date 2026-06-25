@@ -12,6 +12,7 @@ from shared.db.tables import (
     CAMP_CAMPAIGNS,
     CAMP_PRODUCTS,
     CATALOG_LISTINGS,
+    CATALOG_VARIANTS,
     CHAT_GROUPS,
     MSG_MESSAGES,
     ORDER_AUDITS,
@@ -39,6 +40,9 @@ class OrderLine(Base):
     )
     catalog_listing_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey(f"{CATALOG_LISTINGS}.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    catalog_variant_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{CATALOG_VARIANTS}.id", ondelete="SET NULL"), nullable=True, index=True
     )
     message_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey(f"{MSG_MESSAGES}.id", ondelete="SET NULL"), nullable=True

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
@@ -37,6 +38,76 @@ _VARIANT_INLINE = re.compile(
     rf"(?P<marker>{_MARKER_CHAR}|\d{{1,2}})"
     rf"(?P<name>[^\d{_MARKER_CHAR}、,，元：:{{2,24}}]+)",
 )
+
+_VARIANT_PRICE_LINE = re.compile(
+    rf"^(?P<marker>{_MARKER_CHAR}|\d{{1,2}})\s*"
+    rf"(?P<name>[^\n：:元\d]{{2,32}}?)"
+    rf"\s*(?P<price>\d+(?:\.\d+)?)\s*元\s*/\s*(?P<unit>盒|个|份|斤|两|件|袋|只|板)",
+    re.I,
+)
+
+_VARIANT_WEIGHT_RE = re.compile(r"[（(](\d+(?:\.\d+)?\s*克\s*/\s*个)[）)]")
+
+
+@dataclass
+class ParsedVariantRow:
+    marker: str
+    variant_name: str
+    spec: str
+    unit: str
+    unit_price: float
+    sort_order: int = 0
+
+
+def _marker_sort_key(marker: str) -> int:
+    m = normalize_marker(marker)
+    if m and "\u2460" <= m <= "\u2473":
+        return ord(m) - 0x2460 + 1
+    if m.isdigit():
+        return int(m)
+    return 99
+
+
+def parse_variant_rows_from_announcement(text: str, *, default_spec: str = "") -> list[ParsedVariantRow]:
+    """从公告编号行解析口味 SKU（名称、价、单位、规格）。"""
+    if not text or not text.strip():
+        return []
+    base_spec = (default_spec or "").strip()
+    rows: list[ParsedVariantRow] = []
+    seen: set[str] = set()
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        m = _VARIANT_PRICE_LINE.match(line)
+        if not m:
+            continue
+        marker = normalize_marker(m.group("marker"))
+        name = _clean_variant_name(m.group("name"))
+        if not marker or not name or marker in seen:
+            continue
+        try:
+            price = float(m.group("price"))
+        except (TypeError, ValueError):
+            price = 0.0
+        unit = (m.group("unit") or "份").strip()
+        spec = base_spec
+        wm = _VARIANT_WEIGHT_RE.search(line)
+        if wm:
+            spec = re.sub(r"\s+", "", wm.group(1))
+        rows.append(
+            ParsedVariantRow(
+                marker=marker,
+                variant_name=name,
+                spec=spec,
+                unit=unit,
+                unit_price=price,
+                sort_order=_marker_sort_key(marker),
+            )
+        )
+        seen.add(marker)
+    rows.sort(key=lambda r: r.sort_order)
+    return rows
 
 
 def normalize_marker(marker: str) -> str:

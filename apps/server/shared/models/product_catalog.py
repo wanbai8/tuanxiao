@@ -16,6 +16,7 @@ from shared.db.tables import (
     CATALOG_ALIASES,
     CATALOG_LISTINGS,
     CATALOG_PRODUCTS,
+    CATALOG_VARIANTS,
     CHAT_GROUPS,
     MSG_MESSAGES,
 )
@@ -50,6 +51,40 @@ class ProductCatalog(Base):
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     last_published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     publish_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class CatalogProductVariant(Base):
+    """SPU 下具体口味/规格 SKU（如破酥包 ①招牌酱肉包）。"""
+
+    __tablename__ = CATALOG_VARIANTS
+    __table_args__ = (
+        UniqueConstraint("catalog_id", "variant_name", name="uq_catalog_variants_catalog_name"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{AUTH_USERS}.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    catalog_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{CATALOG_PRODUCTS}.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    marker: Mapped[str] = mapped_column(String(8), nullable=False, default="")
+    variant_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    spec: Mapped[str] = mapped_column(String(256), nullable=False, default="")
+    unit: Mapped[str] = mapped_column(String(32), nullable=False, default="份")
+    unit_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=0)
+    cost_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=0)
+    cover_image: Mapped[str] = mapped_column(String(1024), nullable=False, default="")
+    sku_code: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    enabled: Mapped[bool] = mapped_column(default=True, nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    source: Mapped[str] = mapped_column(String(32), nullable=False, default="manual")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -104,6 +139,12 @@ class ProductAlias(Base):
     )
     catalog_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey(f"{CATALOG_PRODUCTS}.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    catalog_variant_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey(f"{CATALOG_VARIANTS}.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
     )
     alias: Mapped[str] = mapped_column(String(256), nullable=False)
     source: Mapped[str] = mapped_column(String(32), nullable=False, default="manual")
