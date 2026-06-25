@@ -158,6 +158,12 @@
       "style": {
         "navigationBarTitleText": "产品详情"
       }
+    },
+    {
+      "path": "pages/agent/chat",
+      "style": {
+        "navigationBarTitleText": "AI 助手"
+      }
     }
   ],
   "tabBar": {

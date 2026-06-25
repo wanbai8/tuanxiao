@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from api.routers import auth, catalog, health, member_avatars, mini, uploads
+from api.routers import agent_chat
 from api.routers.admin import (
     analyze as admin_analyze,
     auth as admin_auth,
@@ -58,6 +59,7 @@ def create_app() -> FastAPI:
     app.include_router(mini.router, prefix="/api/v1")
     app.include_router(member_avatars.router, prefix="/api/v1")
     app.include_router(catalog.router, prefix="/api/v1")
+    app.include_router(agent_chat.router, prefix="/api/v1")
     app.include_router(uploads.router, prefix="/api/v1")
     from api.routers import shop
 

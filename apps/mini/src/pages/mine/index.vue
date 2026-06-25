@@ -33,6 +33,13 @@
         <text class="menu-label">产品管理</text>
         <text class="menu-arrow">›</text>
       </view>
+      <view class="menu-item tap" @tap="goAgent">
+        <view class="menu-left">
+          <text class="menu-label">AI 助手</text>
+          <text class="menu-desc">智能问答 · Cursor Agent</text>
+        </view>
+        <text class="menu-arrow">›</text>
+      </view>
       <view class="menu-item tap" @tap="goGuide">
         <text class="menu-label">使用说明</text>
         <text class="menu-arrow">›</text>
@@ -126,6 +133,10 @@ function showAbout() {
 
 function goCatalog() {
   uni.navigateTo({ url: '/pages/catalog/list' })
+}
+
+function goAgent() {
+  uni.navigateTo({ url: '/pages/agent/chat' })
 }
 
 function goGuide() {
@@ -253,6 +264,17 @@ function handleLogout() {
 .menu-label {
   font-size: 28rpx;
   color: $color-text;
+}
+
+.menu-left {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.menu-desc {
+  font-size: 22rpx;
+  color: $color-text-secondary;
 }
 
 .menu-value {
