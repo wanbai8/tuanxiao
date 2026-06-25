@@ -28,6 +28,7 @@ CATALOG_PRODUCTS = "catalog_products"
 CATALOG_ALIASES = "catalog_aliases"
 CATALOG_LISTINGS = "catalog_listings"
 CATALOG_VARIANTS = "catalog_product_variants"
+CATALOG_SYNC_LOGS = "catalog_sync_logs"
 PARSER_RULES = "parser_rules"
 
 # stat — 统计快照
@@ -35,3 +36,7 @@ STAT_SNAPSHOTS = "stat_snapshots"
 
 # bc — 批量群发
 BC_JOBS = "bc_jobs"
+
+# shop — C 端团购店铺
+SHOP_STOREFRONTS = "shop_storefronts"
+SHOP_RESELL_LINKS = "shop_resell_links"

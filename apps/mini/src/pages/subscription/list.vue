@@ -29,6 +29,14 @@
           <text class="sub-meta">最近消息 {{ formatDateTime(item.last_message_at) }}</text>
           <text class="sub-preview">{{ item.last_message_preview }}</text>
         </view>
+        <view v-if="catalogSyncMaster" class="sub-sync-row" @tap.stop>
+          <text class="sub-sync-label">产品自动同步</text>
+          <switch
+            :checked="chatCatalogSyncOn(item)"
+            color="#07c160"
+            @change="(e) => onChatCatalogSync(item, e)"
+          />
+        </view>
         <view class="sub-actions">
           <view class="sub-edit" @tap="openShortNameEdit(item)">
             <text>编辑简称</text>
@@ -92,7 +100,13 @@
 import { ref } from 'vue'
 import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { fetchRecentBroadcasts } from '@/api/broadcast'
-import { cancelSubscription, fetchSubscriptions, updateChatShortName } from '@/api/subscription'
+import { fetchCatalogSyncSettings } from '@/api/catalog'
+import {
+  cancelSubscription,
+  fetchSubscriptions,
+  updateChatShortName,
+  updateSubscriptionCatalogAutoSync,
+} from '@/api/subscription'
 import { toastApiError } from '@/utils/api-helpers'
 import { chatDisplayName } from '@/utils/chat-display'
 import type { BroadcastRecord, Subscription } from '@/types/business'
@@ -104,6 +118,23 @@ const broadcasts = ref<BroadcastRecord[]>([])
 const editing = ref<Subscription | null>(null)
 const editShortName = ref('')
 const savingShortName = ref(false)
+const catalogSyncMaster = ref(false)
+
+function chatCatalogSyncOn(item: Subscription) {
+  return item.catalog_auto_sync !== false
+}
+
+async function onChatCatalogSync(item: Subscription, e: { detail: { value: boolean } }) {
+  const next = Boolean(e.detail.value)
+  try {
+    const updated = await updateSubscriptionCatalogAutoSync(item.chat_id, next)
+    const idx = subscriptions.value.findIndex((s) => s.id === item.id)
+    if (idx >= 0) subscriptions.value[idx] = updated
+  } catch (err) {
+    toastApiError(err, '设置失败')
+    await loadData({ silent: true })
+  }
+}
 
 onShow(() => loadData())
 
@@ -118,12 +149,14 @@ onPullDownRefresh(async () => {
 async function loadData(options?: { sync?: boolean; silent?: boolean }) {
   if (!options?.silent) loading.value = true
   try {
-    const [subs, bc] = await Promise.all([
+    const [subs, bc, syncSettings] = await Promise.all([
       fetchSubscriptions(options?.sync),
       fetchRecentBroadcasts(3),
+      fetchCatalogSyncSettings().catch(() => ({ enabled: false })),
     ])
     subscriptions.value = subs
     broadcasts.value = bc
+    catalogSyncMaster.value = Boolean(syncSettings.enabled)
   } catch (e) {
     toastApiError(e, '加载失败')
   } finally {
@@ -347,6 +380,20 @@ async function saveShortName() {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.sub-sync-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 16rpx;
+  padding-top: 16rpx;
+  border-top: 1rpx solid $color-border;
+}
+
+.sub-sync-label {
+  font-size: 24rpx;
+  color: $color-text-secondary;
 }
 
 .sub-actions {

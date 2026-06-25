@@ -113,6 +113,23 @@ class SubscriptionService:
         self.db.refresh(sub)
         return sub
 
+    def update_catalog_auto_sync(
+        self, user_id: uuid.UUID, chat_id: uuid.UUID, enabled: bool | None
+    ) -> ChatSubscription:
+        sub = self.db.execute(
+            select(ChatSubscription).where(
+                ChatSubscription.user_id == user_id,
+                ChatSubscription.chat_id == chat_id,
+                ChatSubscription.enabled.is_(True),
+            )
+        ).scalar_one_or_none()
+        if sub is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="订阅不存在")
+        sub.catalog_auto_sync = enabled
+        self.db.commit()
+        self.db.refresh(sub)
+        return sub
+
     def short_name_map(self, user_id: uuid.UUID, chat_ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
         if not chat_ids:
             return {}

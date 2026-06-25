@@ -609,6 +609,7 @@ class AnalyzerPipeline:
             qty_val = qty
             product_name = strip_at_mentions((d.product_name or "").strip())
             cid = catalog_id
+            variant_id: uuid.UUID | None = None
             note = match_note
             price = unit_price_override
 
@@ -616,6 +617,7 @@ class AnalyzerPipeline:
                 matched = apply_match_to_draft(self.db, owner_id, d.product_name)
                 if matched:
                     cid = matched.catalog_id
+                    variant_id = matched.catalog_variant_id
                     note = matched.match_note
                     if matched.unit_price > 0:
                         price = matched.unit_price
@@ -657,6 +659,7 @@ class AnalyzerPipeline:
                 chat_id=msg.chat_id,
                 message_id=msg.id,
                 catalog_id=cid,
+                catalog_variant_id=variant_id,
                 buyer_nickname=d.buyer_nickname or msg.sender_nickname,
                 product_name=product_name,
                 quantity=qty_val,

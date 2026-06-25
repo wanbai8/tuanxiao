@@ -48,6 +48,28 @@
         <view class="sort-chips">
           <view
             class="sort-chip"
+            :class="{ active: orderSource === '' }"
+            @tap="setOrderSource('')"
+          >
+            <text>群接龙</text>
+          </view>
+          <view
+            class="sort-chip"
+            :class="{ active: orderSource === 'mini_shop' }"
+            @tap="setOrderSource('mini_shop')"
+          >
+            <text>小程序</text>
+          </view>
+          <view
+            v-if="orderSource === 'mini_shop'"
+            class="sort-chip"
+            :class="{ active: includeChildren }"
+            @tap="includeChildren = !includeChildren; loadOrders()"
+          >
+            <text>含下级帮卖</text>
+          </view>
+          <view
+            class="sort-chip"
             :class="{ active: sortBy === 'time' }"
             @tap="toggleSort('time')"
           >
@@ -212,6 +234,8 @@ const editDraft = ref({ quantity: '1', unit: '份' })
 type SortKey = 'time' | 'confidence'
 const sortBy = ref<SortKey>('time')
 const sortDir = ref<'asc' | 'desc'>('desc')
+const orderSource = ref<'' | 'mini_shop'>('')
+const includeChildren = ref(false)
 
 const productIndex = computed(() => {
   const idx = productOptions.value.indexOf(product.value || '全部商品')
@@ -339,6 +363,12 @@ function selectAllChats() {
   loadOrders()
 }
 
+function setOrderSource(source: '' | 'mini_shop') {
+  orderSource.value = source
+  if (source !== 'mini_shop') includeChildren.value = false
+  loadOrders()
+}
+
 async function loadOrders(options?: { silent?: boolean }) {
   if (!options?.silent) loading.value = true
   editingId.value = ''
@@ -348,6 +378,9 @@ async function loadOrders(options?: { silent?: boolean }) {
       from: from.value,
       to: to.value,
       product: product.value || undefined,
+      order_source: orderSource.value,
+      include_children: includeChildren.value,
+      sync: orderSource.value !== 'mini_shop',
     })
     orders.value = res.items
     total.value = res.total

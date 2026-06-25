@@ -56,11 +56,48 @@
         </view>
       </view>
 
+      <view class="shop-card card">
+        <view class="shop-row">
+          <text class="shop-label">C端支付</text>
+          <switch :checked="paymentEnabled" color="#C58E4B" @change="onPaymentToggle" />
+        </view>
+        <text class="shop-hint text-secondary">开启后团员下单需微信支付（须全局配置商户号）</text>
+        <view class="shop-actions">
+          <button class="btn-primary share-btn" size="mini" open-type="share">分享今日团购</button>
+          <button class="btn-outline" size="mini" @tap="copySharePath">复制链接</button>
+        </view>
+      </view>
+
       <view v-if="product.detail" class="section-head">
         <text class="section-title">产品介绍</text>
       </view>
       <view v-if="product.detail" class="intro-card card">
         <text class="intro-text">{{ product.detail }}</text>
+      </view>
+
+      <view v-if="variants.length" class="section-head">
+        <text class="section-title">口味规格（{{ variants.length }}）</text>
+      </view>
+      <view v-if="variants.length" class="variants-card card">
+        <view
+          v-for="(v, idx) in variants"
+          :key="v.id || `${v.marker}-${idx}`"
+          class="variant-row"
+        >
+          <text class="variant-marker">{{ v.marker || '—' }}</text>
+          <image
+            v-if="v.cover_image"
+            class="variant-thumb"
+            :src="v.cover_image"
+            mode="aspectFill"
+            @tap="previewVariantImage(v.cover_image)"
+          />
+          <view class="variant-body">
+            <text class="variant-name">{{ v.variant_name }}</text>
+            <text v-if="v.spec" class="variant-spec">{{ v.spec }}</text>
+          </view>
+          <text class="variant-price">¥{{ formatPrice(v.unit_price) }}/{{ v.unit || product.unit }}</text>
+        </view>
       </view>
 
       <view class="section-head">
@@ -100,7 +137,14 @@
           <text v-if="item.published_at" class="listing-time">
             发布于 {{ formatDateTime(item.published_at) }}
           </text>
-          <text v-if="item.announcement" class="listing-announce">{{ item.announcement }}</text>
+          <text v-if="item.pickup_note" class="listing-pickup">{{ item.pickup_note }}</text>
+          <text
+            v-if="item.announcement"
+            class="listing-announce"
+            @tap="toggleAnnounce(item.id)"
+          >
+            {{ announcePreview(item) }}
+          </text>
           <button
             v-if="item.status === 'active'"
             class="close-btn"
@@ -172,14 +216,16 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
-import { onLoad, onShow } from '@dcloudio/uni-app'
+import { onLoad, onShow, onShareAppMessage } from '@dcloudio/uni-app'
 import {
   addProductAlias,
   closeCatalogListing,
   createCatalogListing,
   fetchCatalogListings,
   fetchCatalogProduct,
+  fetchCatalogProductVariants,
 } from '@/api/catalog'
+import { fetchShareLink, updateStorefrontSettings } from '@/api/shop'
 import { fetchSubscriptions } from '@/api/subscription'
 import { toastApiError } from '@/utils/api-helpers'
 import type {
@@ -187,6 +233,7 @@ import type {
   CatalogListingStatus,
   CatalogProduct,
   CatalogProductStatus,
+  CatalogVariant,
   Subscription,
 } from '@/types/business'
 import { formatDateTime } from '@/utils/date'
@@ -195,10 +242,15 @@ const productId = ref('')
 const loading = ref(true)
 const product = ref<CatalogProduct | null>(null)
 const listings = ref<CatalogListing[]>([])
+const variants = ref<CatalogVariant[]>([])
+const expandedAnnounce = ref<Record<string, boolean>>({})
 const subscriptions = ref<Subscription[]>([])
 const newAlias = ref('')
 const showPublish = ref(false)
 const publishing = ref(false)
+const shareSid = ref('')
+const sharePath = ref('')
+const paymentEnabled = ref(false)
 
 const publishForm = reactive({
   list_price: '',
@@ -242,19 +294,52 @@ onShow(() => {
 async function loadData() {
   loading.value = true
   try {
-    const [p, ls, subs] = await Promise.all([
+    const [p, ls, vars, subs, share] = await Promise.all([
       fetchCatalogProduct(productId.value),
       fetchCatalogListings(productId.value),
+      fetchCatalogProductVariants(productId.value).catch(() => []),
       fetchSubscriptions(),
+      fetchShareLink().catch(() => null),
     ])
     product.value = p
     listings.value = ls
+    variants.value = vars
     subscriptions.value = subs
     publishForm.list_price = String(p.unit_price ?? '')
+    if (share) {
+      shareSid.value = share.sid
+      sharePath.value = share.path
+      paymentEnabled.value = share.payment_enabled
+    }
   } catch (e) {
     toastApiError(e, '加载失败')
   } finally {
     loading.value = false
+  }
+}
+
+onShareAppMessage(() => ({
+  title: `${product.value?.canonical_name || '今日团购'} · 团效助手`,
+  path: sharePath.value || `/pages/shop/index?sid=${shareSid.value}`,
+}))
+
+function copySharePath() {
+  const path = sharePath.value || `/pages/shop/index?sid=${shareSid.value}`
+  uni.setClipboardData({
+    data: path,
+    success: () => uni.showToast({ title: '已复制分享路径', icon: 'success' }),
+  })
+}
+
+async function onPaymentToggle(e: { detail: { value: boolean } }) {
+  const enabled = e.detail.value
+  try {
+    await updateStorefrontSettings({ payment_enabled: enabled })
+    paymentEnabled.value = enabled
+    uni.showToast({ title: enabled ? '已开启支付' : '已关闭支付', icon: 'none' })
+  } catch (err) {
+    paymentEnabled.value = !enabled
+    toastApiError(err, '设置失败')
   }
 }
 
@@ -282,6 +367,22 @@ function formatPrice(n: number) {
   const v = Number(n)
   if (Number.isNaN(v)) return '0'
   return v % 1 === 0 ? String(v) : v.toFixed(2)
+}
+
+function previewVariantImage(url: string) {
+  if (!url) return
+  uni.previewImage({ urls: [url], current: url })
+}
+
+function toggleAnnounce(id: string) {
+  expandedAnnounce.value[id] = !expandedAnnounce.value[id]
+}
+
+function announcePreview(item: CatalogListing) {
+  const text = item.announcement || ''
+  if (!text) return ''
+  if (expandedAnnounce.value[item.id]) return text
+  return text.length > 120 ? `${text.slice(0, 120)}…（点此展开）` : text
 }
 
 function goEdit() {
@@ -489,6 +590,33 @@ function handleCloseListing(id: string) {
   gap: 16rpx;
 }
 
+.shop-card {
+  padding: 24rpx;
+  margin-bottom: 24rpx;
+}
+
+.shop-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.shop-hint {
+  font-size: 22rpx;
+  margin-top: 8rpx;
+  display: block;
+}
+
+.shop-actions {
+  display: flex;
+  gap: 16rpx;
+  margin-top: 20rpx;
+}
+
+.share-btn {
+  flex: 1;
+}
+
 .btn-outline {
   flex: 1;
   height: 64rpx;
@@ -597,6 +725,70 @@ function handleCloseListing(id: string) {
   margin-top: 8rpx;
   font-size: 24rpx;
   color: $color-text;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.listing-pickup {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: $color-primary;
+}
+
+.variants-card {
+  padding: 8rpx 24rpx;
+  margin-bottom: 8rpx;
+}
+
+.variant-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 16rpx 0;
+  border-bottom: 1rpx solid $color-border;
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.variant-marker {
+  width: 48rpx;
+  text-align: center;
+  font-size: 24rpx;
+  flex-shrink: 0;
+}
+
+.variant-thumb {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 8rpx;
+  flex-shrink: 0;
+}
+
+.variant-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.variant-name {
+  display: block;
+  font-size: 26rpx;
+  color: $color-text;
+}
+
+.variant-spec {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 22rpx;
+  color: $color-text-secondary;
+}
+
+.variant-price {
+  font-size: 24rpx;
+  color: $color-primary;
+  flex-shrink: 0;
 }
 
 .close-btn {

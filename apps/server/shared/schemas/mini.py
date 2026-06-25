@@ -26,6 +26,14 @@ class SubscriptionOut(BaseModel):
     status: str
     last_message_at: str
     last_message_preview: str
+    catalog_auto_sync: bool | None = None
+
+
+class SubscriptionCatalogAutoSyncUpdate(BaseModel):
+    enabled: bool | None = Field(
+        default=None,
+        description="true/false 覆盖群级开关；null 表示跟随团长总开关",
+    )
 
 
 class SubscriptionListResponse(BaseModel):
@@ -105,6 +113,10 @@ class OrderLineOut(BaseModel):
     match_note: str | None = None
     message_at: str
     is_manual: bool = False
+    order_source: str = ""
+    buyer_phone: str = ""
+    payment_status: str = ""
+    seller_user_id: str = ""
 
 
 class OrderLineBundleOut(BaseModel):

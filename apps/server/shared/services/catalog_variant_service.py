@@ -73,11 +73,12 @@ class CatalogVariantService:
             else:
                 hit.marker = row.marker
                 hit.variant_name = row.variant_name
-                hit.spec = row.spec
-                hit.unit = row.unit
-                hit.unit_price = Decimal(str(row.unit_price))
+                if hit.source != "manual":
+                    hit.spec = row.spec
+                    hit.unit = row.unit
+                    hit.unit_price = Decimal(str(row.unit_price))
                 hit.sort_order = row.sort_order
-                hit.source = source
+                hit.source = source if hit.source != "manual" else hit.source
                 if cover:
                     hit.cover_image = cover
             out.append(hit)
@@ -89,6 +90,42 @@ class CatalogVariantService:
             product.spec = default_spec[:128]
 
         self.db.flush()
+        return out
+
+    def update_manual(
+        self,
+        user_id: uuid.UUID,
+        catalog_id: uuid.UUID,
+        items: list[dict],
+    ) -> list[CatalogProductVariant]:
+        product = self.db.get(ProductCatalog, catalog_id)
+        if product is None or product.user_id != user_id:
+            return []
+        by_id = {str(v.id): v for v in self.list_for_product(catalog_id)}
+        out: list[CatalogProductVariant] = []
+        for item in items:
+            vid = str(item.get("id") or "")
+            row = by_id.get(vid)
+            if row is None:
+                continue
+            if item.get("variant_name") is not None:
+                name = str(item["variant_name"]).strip()
+                if name:
+                    row.variant_name = name[:128]
+            if item.get("spec") is not None:
+                row.spec = str(item["spec"]).strip()[:256]
+            if item.get("unit") is not None:
+                unit = str(item["unit"]).strip()
+                if unit:
+                    row.unit = unit[:32]
+            if item.get("unit_price") is not None:
+                row.unit_price = Decimal(str(item["unit_price"]))
+            row.source = "manual"
+            out.append(row)
+        if out:
+            self.db.commit()
+            for row in out:
+                self.db.refresh(row)
         return out
 
     def rows_to_dicts(self, variants: list[CatalogProductVariant]) -> list[dict]:

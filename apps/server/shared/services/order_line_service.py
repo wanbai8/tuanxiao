@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timezone
 from decimal import Decimal
 
 from fastapi import HTTPException, status
@@ -211,8 +212,8 @@ class OrderLineService:
     def to_out(line: OrderLine, chat_name: str, *, buyer_avatar_url: str = "") -> dict:
         return {
             "id": str(line.id),
-            "chat_id": str(line.chat_id),
-            "chat_name": chat_name,
+            "chat_id": str(line.chat_id) if line.chat_id else "",
+            "chat_name": chat_name or ("小程序" if line.order_source == "mini_shop" else ""),
             "buyer_nickname": line.buyer_nickname,
             "buyer_avatar_url": buyer_avatar_url,
             "product_name": strip_at_mentions(line.product_name or ""),
@@ -226,6 +227,10 @@ class OrderLineService:
             "match_note": line.match_note,
             "message_at": line.message_at.isoformat(),
             "is_manual": line.is_manual,
+            "order_source": line.order_source or "",
+            "buyer_phone": line.buyer_phone or "",
+            "payment_status": line.payment_status or "",
+            "seller_user_id": str(line.seller_user_id) if line.seller_user_id else "",
         }
 
     def line_to_out(self, line: OrderLine, *, user_id: uuid.UUID | None = None) -> dict:
@@ -248,13 +253,19 @@ class OrderLineService:
         for line in lines:
             wxid = wxid_by_msg.get(line.message_id, "") if line.message_id else ""
             avatar = urls.get(wxid, "") if wxid else ""
-            result.append(self.to_out(line, names.get(line.chat_id, ""), buyer_avatar_url=avatar))
+            result.append(
+                self.to_out(
+                    line,
+                    names.get(line.chat_id, "") if line.chat_id else "",
+                    buyer_avatar_url=avatar,
+                )
+            )
         return result
 
     def chat_name_map(
         self, lines: list[OrderLine], *, user_id: uuid.UUID | None = None
     ) -> dict[uuid.UUID, str]:
-        ids = {line.chat_id for line in lines}
+        ids = {line.chat_id for line in lines if line.chat_id}
         if not ids:
             return {}
         chats = {

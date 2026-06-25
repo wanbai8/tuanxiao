@@ -41,6 +41,10 @@ class WxAuthService:
                 self.db.refresh(user)
         return user
 
+    async def openid_from_code(self, code: str) -> str:
+        openid, _unionid = await self._resolve_openid(code)
+        return openid
+
     async def _resolve_openid(self, code: str) -> tuple[str, str]:
         cfg = SettingsService(self.db).get_plain_values("wechat_mini")
         app_id = (cfg.get("app_id") or "").strip()

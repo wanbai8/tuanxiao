@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from analyzer.trust import REVIEW_AUTO_OK, REVIEW_PENDING
-from shared.models.product_catalog import ProductAlias, ProductCatalog
+from shared.models.product_catalog import CatalogProductVariant, ProductAlias, ProductCatalog
 from shared.models.parser_rule import ParserRule
 
 
@@ -22,6 +22,8 @@ class ProductMatchResult:
     unit_price: Decimal
     match_note: str
     review_status: str | None = None
+    catalog_variant_id: uuid.UUID | None = None
+    variant_name: str | None = None
 
 
 def match_product(db: Session, user_id: uuid.UUID, raw_name: str) -> ProductMatchResult | None:
@@ -64,13 +66,29 @@ def match_product(db: Session, user_id: uuid.UUID, raw_name: str) -> ProductMatc
     ).first()
     if alias_row:
         alias, cat = alias_row
+        variant_id = alias.catalog_variant_id
+        variant_name: str | None = None
+        unit = cat.unit
+        price = cat.unit_price
+        display = cat.canonical_name
+        if variant_id:
+            variant = db.get(CatalogProductVariant, variant_id)
+            if variant and variant.enabled:
+                variant_name = variant.variant_name
+                display = variant.variant_name
+                if variant.unit:
+                    unit = variant.unit
+                if variant.unit_price and variant.unit_price > 0:
+                    price = variant.unit_price
         return ProductMatchResult(
             catalog_id=cat.id,
-            canonical_name=cat.canonical_name,
-            unit=cat.unit,
-            unit_price=cat.unit_price,
+            canonical_name=display,
+            unit=unit,
+            unit_price=price,
             match_note=f"alias:{alias.alias}",
             review_status=REVIEW_AUTO_OK,
+            catalog_variant_id=variant_id if variant_name else None,
+            variant_name=variant_name,
         )
 
     cat = db.execute(

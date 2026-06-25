@@ -8,6 +8,33 @@
       <button class="btn-add btn-primary" @tap="goCreate">+ 新建</button>
     </view>
 
+    <view class="sync-card card">
+      <view class="sync-row">
+        <view class="sync-text">
+          <text class="sync-title">群公告自动同步</text>
+          <text class="sync-desc">开启后，新开团公告自动入库并生成发布记录</text>
+        </view>
+        <switch
+          :checked="syncSettings.enabled"
+          color="#07c160"
+          :disabled="syncLoading || syncRunning"
+          @change="onSyncToggle"
+        />
+      </view>
+      <view class="sync-meta">
+        <text class="sync-meta-text" @tap="goSyncLogs">{{ syncStatusText }}</text>
+        <button
+          class="btn-sync"
+          size="mini"
+          :loading="syncRunning"
+          :disabled="syncRunning"
+          @tap="runSyncNow"
+        >
+          立即同步
+        </button>
+      </view>
+    </view>
+
     <view v-if="loading" class="loading-wrap">
       <text class="text-secondary">加载中…</text>
     </view>
@@ -55,15 +82,40 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
-import { fetchCatalogProducts } from '@/api/catalog'
+import {
+  fetchCatalogProducts,
+  fetchCatalogSyncSettings,
+  runCatalogSync,
+  updateCatalogSyncSettings,
+} from '@/api/catalog'
 import { toastApiError } from '@/utils/api-helpers'
-import type { CatalogProduct, CatalogProductStatus } from '@/types/business'
+import type { CatalogProduct, CatalogProductStatus, CatalogSyncSettings } from '@/types/business'
 import { formatShortDate } from '@/utils/date'
 
 const loading = ref(true)
 const products = ref<CatalogProduct[]>([])
+const syncSettings = ref<CatalogSyncSettings>({ enabled: false })
+const syncLoading = ref(false)
+const syncRunning = ref(false)
+
+const syncStatusText = computed(() => {
+  const s = syncSettings.value
+  if (!s.last_run_at) {
+    return s.enabled ? '已开启，等待首次同步' : '未开启自动同步'
+  }
+  const when = formatShortDate(s.last_run_at)
+  const sum = s.last_summary
+  if (!sum) return `上次同步：${when}`
+  const parts: string[] = []
+  if (sum.created) parts.push(`新增${sum.created}`)
+  if (sum.updated) parts.push(`更新${sum.updated}`)
+  if (sum.unchanged) parts.push(`一致${sum.unchanged}`)
+  if (sum.listings) parts.push(`发布${sum.listings}`)
+  const detail = parts.length ? ` · ${parts.join(' ')}` : ''
+  return `上次同步：${when}${detail}`
+})
 
 onShow(() => loadData())
 
@@ -78,11 +130,67 @@ onPullDownRefresh(async () => {
 async function loadData(silent = false) {
   if (!silent) loading.value = true
   try {
-    products.value = await fetchCatalogProducts()
+    const [list, settings] = await Promise.all([
+      fetchCatalogProducts(),
+      fetchCatalogSyncSettings(),
+    ])
+    products.value = list
+    syncSettings.value = settings
   } catch (e) {
     toastApiError(e, '加载失败')
   } finally {
     if (!silent) loading.value = false
+  }
+}
+
+async function onSyncToggle(e: { detail: { value: boolean } }) {
+  const next = Boolean(e.detail.value)
+  if (next && !syncSettings.value.enabled) {
+    const ok = await new Promise<boolean>((resolve) => {
+      uni.showModal({
+        title: '开启自动同步',
+        content: '将根据群开团公告自动创建/更新产品并生成发布记录，是否开启？',
+        success: (res) => resolve(Boolean(res.confirm)),
+      })
+    })
+    if (!ok) {
+      syncSettings.value = { ...syncSettings.value, enabled: false }
+      return
+    }
+  }
+  syncLoading.value = true
+  try {
+    syncSettings.value = await updateCatalogSyncSettings(next)
+    if (next) {
+      uni.showToast({ title: '已开启，正在回填近期公告', icon: 'none' })
+      await loadData(true)
+    } else {
+      uni.showToast({ title: '已关闭自动同步', icon: 'none' })
+    }
+  } catch (err) {
+    syncSettings.value = { ...syncSettings.value, enabled: !next }
+    toastApiError(err, '设置失败')
+  } finally {
+    syncLoading.value = false
+  }
+}
+
+async function runSyncNow() {
+  syncRunning.value = true
+  try {
+    const result = await runCatalogSync()
+    const parts: string[] = []
+    if (result.products_created) parts.push(`新增${result.products_created}`)
+    if (result.products_updated) parts.push(`更新${result.products_updated}`)
+    if (result.products_unchanged) parts.push(`一致${result.products_unchanged}`)
+    if (result.listings_created) parts.push(`发布${result.listings_created}`)
+    const msg = parts.length ? parts.join('，') : '暂无新公告'
+    uni.showToast({ title: msg, icon: 'none', duration: 2500 })
+    await loadData(true)
+  } catch (e) {
+    toastApiError(e, '同步失败')
+  } finally {
+    syncRunning.value = false
   }
 }
 
@@ -122,6 +230,10 @@ function goCreate() {
 
 function goDetail(id: string) {
   uni.navigateTo({ url: `/pages/catalog/detail?id=${id}` })
+}
+
+function goSyncLogs() {
+  uni.navigateTo({ url: '/pages/catalog/sync-logs' })
 }
 </script>
 
@@ -165,6 +277,58 @@ function goDetail(id: string) {
   line-height: 64rpx;
   font-size: 26rpx;
   border-radius: 999rpx;
+}
+
+.sync-card {
+  padding: 24rpx 28rpx;
+  margin-bottom: 20rpx;
+}
+
+.sync-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+}
+
+.sync-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.sync-title {
+  display: block;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: $color-text;
+}
+
+.sync-desc {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: $color-text-secondary;
+  line-height: 1.4;
+}
+
+.sync-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 16rpx;
+  gap: 16rpx;
+}
+
+.sync-meta-text {
+  flex: 1;
+  font-size: 22rpx;
+  color: $color-text-secondary;
+  text-decoration: underline;
+}
+
+.btn-sync {
+  margin: 0;
+  font-size: 22rpx;
 }
 
 .loading-wrap {

@@ -61,15 +61,69 @@
           <input v-model="form.unit_price" class="input" type="digit" placeholder="0" />
         </view>
       </view>
-      <view class="field row-field">
-        <view class="half">
-          <text class="label">规格</text>
-          <input v-model="form.spec" class="input" placeholder="如大份、500g" />
+      <view class="field">
+        <text class="label">规格</text>
+        <textarea
+          v-model="form.spec"
+          class="textarea spec-textarea"
+          placeholder="如 75克/个 3个/份"
+          :maxlength="256"
+          :show-confirm-bar="false"
+          auto-height
+        />
+      </view>
+      <view v-if="variants.length" class="field variants-field">
+        <view class="variants-head">
+          <text class="label">口味规格</text>
+          <text class="variants-count">{{ variants.length }} 个</text>
         </view>
+        <view class="variants-table">
+          <view class="variants-row variants-header">
+            <text class="col-marker">编号</text>
+            <text class="col-name">口味 / 规格</text>
+            <text class="col-price">单价</text>
+          </view>
+          <view v-for="(v, idx) in variants" :key="v.id || `${v.marker}-${idx}`" class="variants-row editable">
+            <text class="col-marker">{{ v.marker || '—' }}</text>
+            <view class="col-name">
+              <image
+                v-if="v.cover_image"
+                class="variant-thumb"
+                :src="v.cover_image"
+                mode="aspectFill"
+                @tap="previewVariantImage(v.cover_image)"
+              />
+              <view class="variant-edit-wrap">
+                <text class="variant-name">{{ v.variant_name }}</text>
+                <input
+                  v-model="v.spec"
+                  class="variant-input"
+                  placeholder="规格，如 75克/个"
+                  :disabled="!v.id"
+                />
+              </view>
+            </view>
+            <view class="col-price-edit">
+              <input
+                v-model="v.unit_price"
+                class="variant-price-input"
+                type="digit"
+                :disabled="!v.id"
+              />
+              <text class="variant-unit">/{{ v.unit || form.unit || '份' }}</text>
+            </view>
+          </view>
+        </view>
+        <text class="variants-hint">
+          {{ variantsEditable ? '修改后点保存；手动改过的口味不会被公告同步覆盖' : '请先保存产品，或从群里获取后同步入库再编辑' }}
+        </text>
+      </view>
+      <view class="field row-field">
         <view class="half">
           <text class="label">分类</text>
           <input v-model="form.category" class="input" placeholder="可选" />
         </view>
+        <view class="half" />
       </view>
       <view class="field">
         <text class="label">一句话介绍</text>
@@ -85,6 +139,15 @@
           :show-confirm-bar="false"
         />
         <text class="char-count">{{ form.detail.length }}/2000</text>
+        <button
+          v-if="productId"
+          class="layout-btn"
+          size="mini"
+          :loading="layoutLoading"
+          @tap="handleGenerateLayout"
+        >
+          AI 生成 C 端排版
+        </button>
       </view>
       <view class="field">
         <text class="label">SKU 编码</text>
@@ -134,19 +197,24 @@ import {
   createCatalogProduct,
   deleteCatalogProduct,
   fetchCatalogProduct,
+  fetchCatalogProductVariants,
   previewAnnouncementFromChat,
   updateCatalogProduct,
+  updateCatalogProductVariants,
 } from '@/api/catalog'
 import { pickAndUploadImage } from '@/api/upload'
+import { generateProductLayout } from '@/api/shop'
 import { toastApiError } from '@/utils/api-helpers'
-import type { CatalogAnnouncementPreview, CatalogProductStatus } from '@/types/business'
+import type { CatalogAnnouncementPreview, CatalogProductStatus, CatalogVariant } from '@/types/business'
 
 const productId = ref('')
 const fromMessageId = ref('')
 const isEdit = computed(() => !!productId.value)
 const saving = ref(false)
 const refreshing = ref(false)
+const layoutLoading = ref(false)
 const chatSourceHint = ref('')
+const variants = ref<CatalogVariant[]>([])
 
 const statusOptions: CatalogProductStatus[] = ['active', 'draft', 'off_shelf', 'archived']
 const statusLabels = ['在售', '草稿', '下架', '归档']
@@ -171,6 +239,8 @@ const statusIndex = computed(() =>
   Math.max(0, statusOptions.indexOf(form.status)),
 )
 
+const variantsEditable = computed(() => variants.value.some((v) => Boolean(v.id)))
+
 onLoad(async (query) => {
   productId.value = String(query?.id || '')
   fromMessageId.value = String(query?.from_message_id || '')
@@ -180,8 +250,15 @@ onLoad(async (query) => {
   if (productId.value) {
     uni.setNavigationBarTitle({ title: '编辑产品' })
     try {
-      const p = await fetchCatalogProduct(productId.value)
+      const [p, vars] = await Promise.all([
+        fetchCatalogProduct(productId.value),
+        fetchCatalogProductVariants(productId.value).catch(() => []),
+      ])
       applyProduct(p)
+      variants.value = vars.map((v) => ({
+        ...v,
+        unit_price: Number(v.unit_price ?? 0),
+      }))
     } catch (e) {
       toastApiError(e, '加载失败')
     }
@@ -226,6 +303,27 @@ function applyProduct(p: {
   form.remark = p.remark || ''
 }
 
+function formatVariantPrice(n: number) {
+  const v = Number(n)
+  if (Number.isNaN(v)) return '0'
+  return v % 1 === 0 ? String(v) : v.toFixed(2)
+}
+
+async function loadVariants(id: string) {
+  try {
+    variants.value = await fetchCatalogProductVariants(id)
+  } catch {
+    variants.value = []
+  }
+}
+
+function applyVariants(rows: CatalogVariant[] | undefined) {
+  variants.value = (rows || []).map((r) => ({
+    ...r,
+    unit_price: Number(r.unit_price ?? 0),
+  }))
+}
+
 function applyPreview(preview: CatalogAnnouncementPreview) {
   const userName = form.canonical_name.trim()
   if (preview.short_desc) form.short_desc = preview.short_desc
@@ -246,6 +344,28 @@ function applyPreview(preview: CatalogAnnouncementPreview) {
   const parts = [userName || preview.title, preview.chat_name].filter(Boolean)
   chatSourceHint.value = parts.join(' · ')
   if (preview.message_id) fromMessageId.value = preview.message_id
+  const previewVars = preview.variants
+  if (previewVars?.length && productId.value && variants.value.some((v) => v.id)) {
+    const byMarker = new Map(previewVars.map((r) => [r.marker, r]))
+    variants.value = variants.value.map((v) => {
+      const p = byMarker.get(v.marker)
+      if (!p) return v
+      return {
+        ...v,
+        spec: p.spec || v.spec,
+        unit: p.unit || v.unit,
+        unit_price: p.unit_price ?? v.unit_price,
+        cover_image: p.cover_image || v.cover_image,
+      }
+    })
+  } else if (previewVars?.length) {
+    applyVariants(previewVars)
+  }
+}
+
+function previewVariantImage(url: string) {
+  if (!url) return
+  uni.previewImage({ urls: [url], current: url })
 }
 
 async function loadPreview(params: { message_id?: string; canonical_name?: string }) {
@@ -257,6 +377,7 @@ async function loadPreview(params: { message_id?: string; canonical_name?: strin
       return
     }
     applyPreview(preview)
+    if (productId.value) await loadVariants(productId.value)
   } catch (e) {
     toastApiError(e, '获取失败')
   } finally {
@@ -281,8 +402,11 @@ async function refreshFromChat() {
     uni.showModal({
       title: '从群里重新获取',
       content: `匹配到「${label || name}」，是否覆盖介绍、规格与价格？`,
-      success: (res) => {
-        if (res.confirm) applyPreview(preview)
+      success: async (res) => {
+        if (res.confirm) {
+          applyPreview(preview)
+          if (productId.value) await loadVariants(productId.value)
+        }
       },
     })
   } catch (e) {
@@ -325,6 +449,19 @@ function previewImages(start = 0) {
   uni.previewImage({ urls, current: urls[start] || urls[0] })
 }
 
+async function handleGenerateLayout() {
+  if (!productId.value) return
+  layoutLoading.value = true
+  try {
+    await generateProductLayout(productId.value)
+    uni.showToast({ title: '排版已生成', icon: 'success' })
+  } catch (e) {
+    toastApiError(e, '生成失败')
+  } finally {
+    layoutLoading.value = false
+  }
+}
+
 async function handleSave() {
   if (!form.canonical_name.trim()) {
     uni.showToast({ title: '请填写产品名称', icon: 'none' })
@@ -355,6 +492,18 @@ async function handleSave() {
     }
     if (isEdit.value) {
       await updateCatalogProduct(productId.value, body)
+      const editable = variants.value.filter((v) => v.id)
+      if (editable.length) {
+        await updateCatalogProductVariants(
+          productId.value,
+          editable.map((v) => ({
+            id: v.id!,
+            spec: (v.spec || '').trim(),
+            unit: (v.unit || form.unit || '份').trim(),
+            unit_price: Number(v.unit_price) || 0,
+          })),
+        )
+      }
     } else {
       const created = await createCatalogProduct(body)
       productId.value = created.id
@@ -469,6 +618,13 @@ function handleDelete() {
   color: $color-text-secondary;
 }
 
+.layout-btn {
+  margin-top: 12rpx;
+  color: $color-primary;
+  background: #fff8ee;
+  border: 1rpx solid $color-primary;
+}
+
 .row-field {
   display: flex;
   gap: 24rpx;
@@ -561,6 +717,152 @@ function handleDelete() {
   margin-top: 8rpx;
   font-size: 22rpx;
   color: $color-text-secondary;
+}
+
+.variants-field {
+  padding-bottom: 8rpx;
+}
+
+.variants-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12rpx;
+
+  .label {
+    margin-bottom: 0;
+  }
+}
+
+.variants-count {
+  font-size: 22rpx;
+  color: $color-text-secondary;
+}
+
+.variants-table {
+  border: 1rpx solid $color-border;
+  border-radius: 12rpx;
+  overflow: hidden;
+}
+
+.variants-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 16rpx 20rpx;
+  border-bottom: 1rpx solid $color-border;
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.variants-header {
+  background: $color-bg;
+  font-size: 22rpx;
+  color: $color-text-secondary;
+  font-weight: 600;
+}
+
+.col-marker {
+  width: 56rpx;
+  flex-shrink: 0;
+  font-size: 24rpx;
+  text-align: center;
+}
+
+.col-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.col-price {
+  width: 140rpx;
+  flex-shrink: 0;
+  text-align: right;
+  font-size: 24rpx;
+  color: $color-primary;
+}
+
+.variant-thumb {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 8rpx;
+  flex-shrink: 0;
+}
+
+.variant-name-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
+.variant-name {
+  display: block;
+  font-size: 26rpx;
+  color: $color-text;
+}
+
+.variant-spec {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 20rpx;
+  color: $color-text-secondary;
+}
+
+.variant-edit-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
+.variant-input {
+  margin-top: 8rpx;
+  width: 100%;
+  font-size: 24rpx;
+  color: $color-text;
+  padding: 8rpx 12rpx;
+  background: $color-bg;
+  border-radius: 8rpx;
+}
+
+.col-price-edit {
+  width: 140rpx;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4rpx;
+}
+
+.variant-price-input {
+  width: 72rpx;
+  font-size: 24rpx;
+  color: $color-primary;
+  text-align: right;
+}
+
+.variant-unit {
+  font-size: 20rpx;
+  color: $color-text-secondary;
+}
+
+.variants-row.editable {
+  align-items: flex-start;
+}
+
+.spec-textarea {
+  min-height: 80rpx;
+  line-height: 1.5;
+}
+
+.variants-hint {
+  display: block;
+  margin-top: 12rpx;
+  font-size: 22rpx;
+  color: $color-text-secondary;
+  line-height: 1.4;
 }
 
 .footer-float {

@@ -40,6 +40,10 @@ class ProductCatalog(Base):
     images: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     short_desc: Mapped[str] = mapped_column(String(512), nullable=False, default="")
     detail: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    detail_layout: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    source_catalog_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{CATALOG_PRODUCTS}.id", ondelete="SET NULL"), nullable=True
+    )
     tags: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     is_weighted: Mapped[bool] = mapped_column(default=False, nullable=False)
     min_qty: Mapped[int] = mapped_column(Integer, nullable=False, default=1)

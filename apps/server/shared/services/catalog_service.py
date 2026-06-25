@@ -14,6 +14,14 @@ from shared.models.parser_rule import ParserRule
 from shared.models.product_catalog import CatalogListing, ProductAlias, ProductCatalog
 
 
+def _coerce_uuid(value: uuid.UUID | str | None) -> uuid.UUID | None:
+    if value is None:
+        return None
+    if isinstance(value, uuid.UUID):
+        return value
+    return uuid.UUID(str(value))
+
+
 class CatalogService:
     def __init__(self, db: Session):
         self.db = db
@@ -72,7 +80,7 @@ class CatalogService:
     def update(self, catalog_id: uuid.UUID, **fields) -> ProductCatalog:
         row = self.get_for_admin(catalog_id)
         decimal_keys = {"unit_price", "cost_price"}
-        list_keys = {"images", "tags"}
+        list_keys = {"images", "tags", "detail_layout"}
         # ponytail: 显式传 None 可清空可空字段（否则 last_published_at 等清不掉）
         nullable_keys = {
             "last_published_at",
@@ -93,7 +101,7 @@ class CatalogService:
             if key in decimal_keys:
                 setattr(row, key, Decimal(str(val)))
             elif key in list_keys:
-                setattr(row, key, list(val))
+                setattr(row, key, list(val) if key != "detail_layout" else dict(val))
             elif key == "canonical_name":
                 text = str(val).strip()
                 if not text:
@@ -230,7 +238,7 @@ class CatalogService:
             id=uuid.uuid4(),
             user_id=user_id,
             catalog_id=catalog_id,
-            chat_id=uuid.UUID(chat_id) if chat_id else None,
+            chat_id=_coerce_uuid(chat_id),
             publish_seq=int(seq),
             list_price=Decimal(str(list_price)),
             max_total_qty=fields.get("max_total_qty"),
@@ -239,7 +247,7 @@ class CatalogService:
             published_at=published_at,
             ended_at=fields.get("ended_at"),
             pickup_note=(fields.get("pickup_note") or "").strip(),
-            source_message_id=uuid.UUID(fields["source_message_id"]) if fields.get("source_message_id") else None,
+            source_message_id=_coerce_uuid(fields.get("source_message_id")),
             announcement=(fields.get("announcement") or "").strip(),
         )
         self.db.add(row)
@@ -260,7 +268,7 @@ class CatalogService:
         old_status = row.status
 
         if fields.get("chat_id") is not None:
-            row.chat_id = uuid.UUID(fields["chat_id"]) if fields["chat_id"] else None
+            row.chat_id = _coerce_uuid(fields["chat_id"])
         if fields.get("list_price") is not None:
             row.list_price = Decimal(str(fields["list_price"]))
         if fields.get("max_total_qty") is not None:
@@ -272,9 +280,7 @@ class CatalogService:
         if fields.get("announcement") is not None:
             row.announcement = fields["announcement"].strip()
         if fields.get("source_message_id") is not None:
-            row.source_message_id = (
-                uuid.UUID(fields["source_message_id"]) if fields["source_message_id"] else None
-            )
+            row.source_message_id = _coerce_uuid(fields["source_message_id"])
         if fields.get("published_at") is not None:
             row.published_at = fields["published_at"]
         if fields.get("ended_at") is not None:

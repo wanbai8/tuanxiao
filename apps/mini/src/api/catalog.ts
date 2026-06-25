@@ -4,6 +4,10 @@ import type {
   CatalogAnnouncementSummary,
   CatalogListing,
   CatalogProduct,
+  CatalogSyncLog,
+  CatalogSyncRunResult,
+  CatalogSyncSettings,
+  CatalogVariant,
 } from '@/types/business'
 
 export function fetchCatalogProducts() {
@@ -12,6 +16,27 @@ export function fetchCatalogProducts() {
 
 export function fetchCatalogProduct(id: string) {
   return request<CatalogProduct>(`/api/v1/catalog/products/${id}`, { auth: true })
+}
+
+export function fetchCatalogProductVariants(productId: string) {
+  return request<CatalogVariant[]>(`/api/v1/catalog/products/${productId}/variants`, { auth: true })
+}
+
+export function updateCatalogProductVariants(
+  productId: string,
+  variants: Array<{
+    id: string
+    spec?: string
+    unit?: string
+    unit_price?: number
+    variant_name?: string
+  }>,
+) {
+  return request<CatalogVariant[]>(`/api/v1/catalog/products/${productId}/variants`, {
+    method: 'PUT',
+    auth: true,
+    data: { variants },
+  })
 }
 
 export function createCatalogProduct(body: Partial<CatalogProduct> & { canonical_name: string }) {
@@ -94,5 +119,32 @@ export function previewAnnouncementFromChat(params: {
   return request<CatalogAnnouncementPreview>(
     `/api/v1/catalog/announcements/preview${q}`,
     { auth: true, timeout: 120_000 },
+  )
+}
+
+export function fetchCatalogSyncSettings() {
+  return request<CatalogSyncSettings>('/api/v1/catalog/sync-settings', { auth: true })
+}
+
+export function updateCatalogSyncSettings(enabled: boolean) {
+  return request<CatalogSyncSettings>('/api/v1/catalog/sync-settings', {
+    method: 'PUT',
+    data: { enabled },
+    auth: true,
+    timeout: 180_000,
+  })
+}
+
+export function runCatalogSync(lookbackHours = 72) {
+  return request<CatalogSyncRunResult>(
+    `/api/v1/catalog/sync/run?lookback_hours=${lookbackHours}`,
+    { method: 'POST', auth: true, timeout: 180_000 },
+  )
+}
+
+export function fetchCatalogSyncLogs(limit = 50, offset = 0) {
+  return request<CatalogSyncLog[]>(
+    `/api/v1/catalog/sync/logs?limit=${limit}&offset=${offset}`,
+    { auth: true },
   )
 }

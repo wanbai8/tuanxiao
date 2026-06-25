@@ -180,6 +180,18 @@ class CatalogVariantOut(BaseModel):
     enabled: bool = True
 
 
+class CatalogVariantUpdateItem(BaseModel):
+    id: str
+    spec: str = ""
+    unit: str = "份"
+    unit_price: float = Field(default=0, ge=0)
+    variant_name: str | None = Field(default=None, max_length=128)
+
+
+class CatalogVariantBatchUpdate(BaseModel):
+    variants: list[CatalogVariantUpdateItem] = Field(default_factory=list)
+
+
 class CatalogProductBody(BaseModel):
     """小程序团长创建产品（user_id 取自登录态）。"""
 
@@ -219,3 +231,47 @@ class CatalogListingBody(BaseModel):
     pickup_note: str = ""
     source_message_id: str | None = None
     announcement: str = ""
+
+
+class CatalogSyncSummary(BaseModel):
+    created: int = 0
+    updated: int = 0
+    unchanged: int = 0
+    listings: int = 0
+    skipped: int = 0
+
+
+class CatalogSyncSettingsOut(BaseModel):
+    enabled: bool = False
+    enabled_at: datetime | None = None
+    last_run_at: datetime | None = None
+    last_summary: CatalogSyncSummary | None = None
+
+
+class CatalogSyncSettingsUpdate(BaseModel):
+    enabled: bool
+
+
+class CatalogSyncRunResult(BaseModel):
+    scanned: int = 0
+    matched: int = 0
+    products_created: int = 0
+    products_updated: int = 0
+    products_unchanged: int = 0
+    listings_created: int = 0
+    aliases_added: int = 0
+    skipped: int = 0
+    errors: list[str] = Field(default_factory=list)
+
+
+class CatalogSyncLogOut(BaseModel):
+    id: str
+    action: str
+    created_at: datetime
+    catalog_id: str | None = None
+    catalog_name: str = ""
+    chat_id: str | None = None
+    message_id: str | None = None
+    listing_id: str | None = None
+    changed_fields: list[str] = Field(default_factory=list)
+    error: str = ""

@@ -7,6 +7,7 @@ export interface Subscription {
   status: 'active' | 'collecting'
   last_message_at: string
   last_message_preview: string
+  catalog_auto_sync?: boolean | null
 }
 
 export interface StatsSummaryRow {
@@ -130,6 +131,10 @@ export interface OrderLine {
   match_note?: string | null
   message_at: string
   is_manual: boolean
+  order_source?: string
+  buyer_phone?: string
+  payment_status?: string
+  seller_user_id?: string
 }
 
 export interface OrderListResult {
@@ -188,6 +193,58 @@ export interface CatalogListing {
   created_at?: string
 }
 
+export interface CatalogSyncSummary {
+  created: number
+  updated: number
+  unchanged: number
+  listings: number
+  skipped: number
+}
+
+export interface CatalogSyncSettings {
+  enabled: boolean
+  enabled_at?: string | null
+  last_run_at?: string | null
+  last_summary?: CatalogSyncSummary | null
+}
+
+export interface CatalogSyncRunResult {
+  scanned: number
+  matched: number
+  products_created: number
+  products_updated: number
+  products_unchanged: number
+  listings_created: number
+  aliases_added: number
+  skipped: number
+  errors: string[]
+}
+
+export interface CatalogSyncLog {
+  id: string
+  action: string
+  created_at: string
+  catalog_id?: string | null
+  catalog_name: string
+  chat_id?: string | null
+  message_id?: string | null
+  listing_id?: string | null
+  changed_fields: string[]
+  error: string
+}
+
+export interface CatalogVariant {
+  id?: string | null
+  marker: string
+  variant_name: string
+  spec: string
+  unit: string
+  unit_price: number
+  cover_image: string
+  sort_order: number
+  enabled?: boolean
+}
+
 export interface CatalogAnnouncementSummary {
   message_id: string
   chat_id: string
@@ -214,4 +271,5 @@ export interface CatalogAnnouncementPreview {
   announcement?: string
   cover_image?: string
   images?: string[]
+  variants?: CatalogVariant[]
 }

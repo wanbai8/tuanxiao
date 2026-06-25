@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { fetchMe, getWxLoginCode, wxLogin, type UserInfo } from '@/api/auth'
 import { DEMO_TOKEN, IS_DEMO_MODE, REGISTERED_KEY, TOKEN_KEY, USER_KEY } from '@/config'
-import { currentRoute, goLogin, goPending, isPublicRoute } from '@/utils/auth-guard'
+import { currentRoute, goLogin, goPending, isPublicRoute, isShopRoute } from '@/utils/auth-guard'
 
 export const useUserStore = defineStore('user', {
   state: () => ({
@@ -52,6 +52,7 @@ export const useUserStore = defineStore('user', {
       const route = currentRoute()
       if (!this.isLoggedIn) {
         if (route && !isPublicRoute(route)) {
+          if (isShopRoute(route)) return
           goLogin()
         }
         return

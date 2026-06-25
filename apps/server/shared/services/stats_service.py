@@ -553,6 +553,37 @@ class StatsService:
         )
         return items, products
 
+    def seller_order_lines(
+        self,
+        user_id: uuid.UUID,
+        date_from: date,
+        date_to: date,
+        *,
+        include_children: bool = False,
+        order_source: str | None = None,
+        product: str | None = None,
+    ) -> tuple[list[OrderLine], list[str]]:
+        from shared.services.shop_service import ShopService
+
+        seller_ids = [user_id]
+        if include_children:
+            seller_ids.extend(ShopService(self.db).child_user_ids(user_id))
+        start, end = self._range_bounds(date_from, date_to)
+        q = select(OrderLine).where(
+            OrderLine.seller_user_id.in_(seller_ids),
+            OrderLine.deleted_at.is_(None),
+            OrderLine.message_at >= start,
+            OrderLine.message_at <= end,
+        )
+        if order_source:
+            q = q.where(OrderLine.order_source == order_source)
+        if product:
+            q = q.where(OrderLine.product_name.ilike(f"%{product.strip()}%"))
+        q = q.order_by(OrderLine.message_at.desc())
+        items = list(self.db.execute(q).scalars())
+        products = sorted({ln.product_name for ln in items if ln.product_name})
+        return items, products
+
     def pending_order_lines(
         self,
         user_id: uuid.UUID,

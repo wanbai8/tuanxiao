@@ -83,3 +83,14 @@ export async function updateChatShortName(
     data: { short_name: shortName },
   })
 }
+
+export async function updateSubscriptionCatalogAutoSync(
+  chatId: string,
+  enabled: boolean | null,
+): Promise<Subscription> {
+  return request<Subscription>(`/api/v1/subscriptions/${chatId}/catalog-auto-sync`, {
+    method: 'PATCH',
+    auth: true,
+    data: { enabled },
+  })
+}

@@ -103,6 +103,36 @@
       }
     },
     {
+      "path": "pages/shop/index",
+      "style": {
+        "navigationBarTitleText": "今日团购"
+      }
+    },
+    {
+      "path": "pages/shop/product",
+      "style": {
+        "navigationBarTitleText": "产品详情"
+      }
+    },
+    {
+      "path": "pages/shop/checkout",
+      "style": {
+        "navigationBarTitleText": "提交订单"
+      }
+    },
+    {
+      "path": "pages/shop/orders",
+      "style": {
+        "navigationBarTitleText": "我的订单"
+      }
+    },
+    {
+      "path": "pages/resell/setup",
+      "style": {
+        "navigationBarTitleText": "帮卖设置"
+      }
+    },
+    {
       "path": "pages/catalog/list",
       "style": {
         "navigationBarTitleText": "产品管理",

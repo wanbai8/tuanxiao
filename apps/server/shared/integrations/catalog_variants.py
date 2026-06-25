@@ -17,7 +17,7 @@ from shared.integrations.catalog_announcement import (
     product_in_text,
 )
 from shared.models.message import Message
-from shared.models.product_catalog import CatalogListing, ProductCatalog
+from shared.models.product_catalog import CatalogListing, CatalogProductVariant, ProductCatalog
 
 _CN_TZ = timezone(timedelta(hours=8))
 
@@ -289,6 +289,25 @@ def load_variant_map_for_order(
             continue
         for key, val in parse_variant_index_from_announcement(text).items():
             merged.setdefault(key, val)
+
+    var_q = (
+        select(CatalogProductVariant, ProductCatalog)
+        .join(ProductCatalog, ProductCatalog.id == CatalogProductVariant.catalog_id)
+        .where(
+            CatalogProductVariant.user_id == user_id,
+            CatalogProductVariant.enabled.is_(True),
+            ProductCatalog.enabled.is_(True),
+        )
+    )
+    for variant, cat in db.execute(var_q).all():
+        if hint:
+            blob = f"{cat.canonical_name}\n{cat.detail or ''}"
+            if hint not in cat.canonical_name and cat.canonical_name not in hint and hint not in blob:
+                continue
+        if variant.marker:
+            merged.setdefault(variant.marker, variant.variant_name)
+        merged.setdefault(variant.variant_name, variant.variant_name)
+
     return merged
 
 

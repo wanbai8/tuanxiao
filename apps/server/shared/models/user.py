@@ -4,7 +4,7 @@ from enum import StrEnum
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, String, func
+from sqlalchemy import Boolean, DateTime, String, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -36,6 +36,8 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(32), nullable=False, default=UserRole.LEADER)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default=UserStatus.ACTIVE)
     trial_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    catalog_auto_sync: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    catalog_auto_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

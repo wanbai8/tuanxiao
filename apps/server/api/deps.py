@@ -54,6 +54,22 @@ def get_current_leader(
     return user
 
 
+def get_current_leader_optional(
+    db: Session = Depends(get_db),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+) -> User | None:
+    """可选团长身份（C 端帮卖按钮探测）。"""
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        return None
+    try:
+        user = _user_from_bearer(db, credentials)
+    except HTTPException:
+        return None
+    if user.status != UserStatus.ACTIVE or not is_trial_active(user):
+        return None
+    return user
+
+
 def get_current_admin(
     db: Session = Depends(get_db),
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),

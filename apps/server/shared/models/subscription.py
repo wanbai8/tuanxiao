@@ -25,6 +25,7 @@ class ChatSubscription(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     short_name: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     backfill_days: Mapped[int] = mapped_column(Integer, nullable=False, default=7)
+    catalog_auto_sync: Mapped[bool | None] = mapped_column(nullable=True, default=None)
     subscribed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

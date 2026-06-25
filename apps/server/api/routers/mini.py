@@ -33,6 +33,7 @@ from shared.schemas.mini import (
     StatsSyncOut,
     SubscriptionListResponse,
     SubscriptionOut,
+    SubscriptionCatalogAutoSyncUpdate,
     SubscriptionShortNameUpdate,
 )
 from shared.services.broadcast_service import BroadcastService, ExportService, run_broadcast_job
@@ -72,6 +73,7 @@ def _sub_out(sub, chat) -> SubscriptionOut:
         status="collecting" if sub.enabled else "active",
         last_message_at=last_at,
         last_message_preview=chat.last_message_preview or "",
+        catalog_auto_sync=sub.catalog_auto_sync,
     )
 
 
@@ -145,6 +147,20 @@ def update_subscription_short_name(
     return _sub_out(sub, chat)
 
 
+@router.patch("/subscriptions/{chat_id}/catalog-auto-sync", response_model=SubscriptionOut)
+def update_subscription_catalog_auto_sync(
+    chat_id: UUID,
+    body: SubscriptionCatalogAutoSyncUpdate,
+    db: Session = Depends(get_database),
+    user: User = Depends(get_current_leader),
+) -> SubscriptionOut:
+    sub = SubscriptionService(db).update_catalog_auto_sync(user.id, chat_id, body.enabled)
+    chat = db.get(Chat, chat_id)
+    if chat is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="群不存在")
+    return _sub_out(sub, chat)
+
+
 @router.get("/home/summary", response_model=HomeSummaryOut)
 async def home_summary(
     sync: bool = Query(default=False, description="下拉刷新时同步群消息并解析"),
@@ -202,6 +218,8 @@ async def stats_orders(
     from_: str = Query(alias="from"),
     to: str = Query(),
     product: str = Query(default=""),
+    order_source: str = Query(default="", description="wechat_group|mini_shop，空=仅群接龙"),
+    include_children: bool = Query(default=False, description="含下级帮卖小程序订单"),
     sync: bool = Query(default=True, description="查询前是否同步最新消息并解读"),
     db: Session = Depends(get_database),
     user: User = Depends(get_current_leader),
@@ -209,15 +227,29 @@ async def stats_orders(
     ids = parse_uuid_list(chat_ids)
     d_from = parse_date(from_)
     d_to = parse_date(to)
-    if sync and ids:
-        await asyncio.to_thread(
-            sync_before_query_in_thread, user.id, ids, **FAST_QUERY_SYNC
-        )
     svc = OrderLineService(db)
-    lines, products = StatsService(db).order_lines(
-        user.id, ids, d_from, d_to, product=product or None
-    )
-    stale = StatsService(db).is_stale(user.id, ids, d_from, d_to)
+    stats = StatsService(db)
+
+    if order_source == "mini_shop":
+        lines, products = stats.seller_order_lines(
+            user.id,
+            d_from,
+            d_to,
+            include_children=include_children,
+            order_source="mini_shop",
+            product=product or None,
+        )
+        stale = False
+    else:
+        if sync and ids:
+            await asyncio.to_thread(
+                sync_before_query_in_thread, user.id, ids, **FAST_QUERY_SYNC
+            )
+        lines, products = stats.order_lines(
+            user.id, ids, d_from, d_to, product=product or None
+        )
+        stale = stats.is_stale(user.id, ids, d_from, d_to)
+
     return OrderListResponse(
         items=[OrderLineOut(**row) for row in svc.lines_to_out(lines, user_id=user.id)],
         total=len(lines),

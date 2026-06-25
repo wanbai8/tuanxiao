@@ -29,13 +29,15 @@ def run_cycle(*, use_llm: bool) -> None:
         for err in collect.errors:
             log.warning("采集 %s", err)
 
-        sync = CatalogSyncService(db).process_recent_announcements()
+        sync = CatalogSyncService(db).process_recent_announcements(auto_sync_only=True)
         if sync.scanned:
             log.info(
-                "产品库同步 scanned=%s matched=%s updated=%s listings=%s aliases=%s skipped=%s",
+                "产品库同步 scanned=%s matched=%s created=%s updated=%s unchanged=%s listings=%s aliases=%s skipped=%s",
                 sync.scanned,
                 sync.matched,
+                sync.products_created,
                 sync.products_updated,
+                sync.products_unchanged,
                 sync.listings_created,
                 sync.aliases_added,
                 sync.skipped,

@@ -14,6 +14,8 @@ interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
   data?: Record<string, unknown>
   auth?: boolean
+  /** 有 token 则带上，无 token 不跳转登录 */
+  optionalAuth?: boolean
   /** 毫秒，默认 60s；搜群等慢接口可传更大值 */
   timeout?: number
 }
@@ -21,17 +23,17 @@ interface RequestOptions {
 const DEFAULT_TIMEOUT_MS = 60_000
 
 export function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', data, auth = false, timeout = DEFAULT_TIMEOUT_MS } = options
+  const { method = 'GET', data, auth = false, optionalAuth = false, timeout = DEFAULT_TIMEOUT_MS } = options
   const header: Record<string, string> = {
     'Content-Type': 'application/json',
   }
-  if (auth) {
-    const token = IS_DEMO_MODE ? DEMO_TOKEN : uni.getStorageSync(TOKEN_KEY)
-    if (!token) {
+  const token = IS_DEMO_MODE ? DEMO_TOKEN : uni.getStorageSync(TOKEN_KEY)
+  if (auth || optionalAuth) {
+    if (auth && !token) {
       goLogin()
       return Promise.reject(new ApiError('未登录', 401))
     }
-    header.Authorization = `Bearer ${token}`
+    if (token) header.Authorization = `Bearer ${token}`
   }
 
   return new Promise((resolve, reject) => {

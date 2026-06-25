@@ -4,7 +4,17 @@ export const LOGIN_URL = '/pages/auth/login'
 export const PENDING_URL = '/pages/auth/pending'
 
 /** 无需登录即可访问的页面 */
-const PUBLIC_ROUTES = new Set(['pages/auth/login'])
+const PUBLIC_ROUTES = new Set([
+  'pages/auth/login',
+  'pages/shop/index',
+  'pages/shop/product',
+  'pages/shop/checkout',
+  'pages/shop/orders',
+])
+
+export function isShopRoute(route: string): boolean {
+  return route.startsWith('pages/shop/')
+}
 
 export function currentRoute(): string {
   const pages = getCurrentPages()

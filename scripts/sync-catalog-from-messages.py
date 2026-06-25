@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,15 +31,19 @@ def main() -> int:
 
     db = get_session_factory()()
     try:
+        uid = uuid.UUID(args.user_id)
         result = CatalogSyncService(db).process_recent_announcements(
+            user_ids=[uid],
             lookback_hours=args.lookback_hours,
             limit=args.limit,
             dry_run=args.dry_run,
+            auto_sync_only=False,
         )
         prefix = "(dry-run) " if args.dry_run else ""
         print(
             f"{prefix}scanned={result.scanned} matched={result.matched} "
-            f"updated={result.products_updated} listings={result.listings_created} "
+            f"created={result.products_created} updated={result.products_updated} "
+            f"unchanged={result.products_unchanged} listings={result.listings_created} "
             f"aliases={result.aliases_added} skipped={result.skipped}"
         )
         for err in result.errors:

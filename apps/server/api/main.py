@@ -58,6 +58,9 @@ def create_app() -> FastAPI:
     app.include_router(member_avatars.router, prefix="/api/v1")
     app.include_router(catalog.router, prefix="/api/v1")
     app.include_router(uploads.router, prefix="/api/v1")
+    from api.routers import shop
+
+    app.include_router(shop.router, prefix="/api/v1")
     app.include_router(admin_auth.router, prefix="/api/v1/admin")
     app.include_router(admin_settings.router, prefix="/api/v1/admin")
     app.include_router(admin_users.router, prefix="/api/v1/admin")

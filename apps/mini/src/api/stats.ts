@@ -7,6 +7,8 @@ export interface FetchOrdersParams {
   to: string
   product?: string
   sync?: boolean
+  order_source?: 'wechat_group' | 'mini_shop' | ''
+  include_children?: boolean
 }
 
 function qs(params: Record<string, string | number | boolean | undefined>) {
@@ -24,6 +26,8 @@ export async function fetchOrderLines(params: FetchOrdersParams): Promise<OrderL
       from: params.from,
       to: params.to,
       product: params.product,
+      order_source: params.order_source,
+      include_children: params.include_children ? '1' : undefined,
       sync: doSync ? '1' : '0',
     })}`,
     { auth: true, timeout: doSync ? 180_000 : 60_000 },

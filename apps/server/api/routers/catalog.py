@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from api.deps import get_current_leader, get_database
@@ -18,6 +18,11 @@ from shared.schemas.catalog import (
     CatalogProductBody,
     CatalogProductOut,
     CatalogProductUpdate,
+    CatalogSyncLogOut,
+    CatalogSyncRunResult,
+    CatalogSyncSettingsOut,
+    CatalogSyncSettingsUpdate,
+    CatalogVariantBatchUpdate,
     CatalogVariantOut,
 )
 from shared.integrations.catalog_announcement_images import resolve_announcement_images
@@ -27,6 +32,8 @@ from shared.services.catalog_announcement_lookup import (
     preview_product_fields,
 )
 from shared.services.catalog_service import CatalogService
+from shared.services.catalog_sync_service import CatalogSyncService
+from shared.services.catalog_sync_settings_service import CatalogSyncSettingsService
 from shared.services.catalog_variant_service import CatalogVariantService
 
 router = APIRouter(prefix="/catalog", tags=["mini-catalog"])
@@ -301,3 +308,101 @@ def list_product_variants(
         )
         for v in variants
     ]
+
+
+@router.put("/products/{product_id}/variants", response_model=list[CatalogVariantOut])
+def update_product_variants(
+    product_id: str,
+    body: CatalogVariantBatchUpdate,
+    db: Session = Depends(get_database),
+    user: User = Depends(get_current_leader),
+) -> list[CatalogVariantOut]:
+    row = CatalogService(db).get_for_admin(UUID(product_id))
+    if row.user_id != user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权访问")
+    updated = CatalogVariantService(db).update_manual(
+        user.id,
+        row.id,
+        [item.model_dump() for item in body.variants],
+    )
+    return [
+        CatalogVariantOut(
+            id=str(v.id),
+            marker=v.marker or "",
+            variant_name=v.variant_name,
+            spec=v.spec or "",
+            unit=v.unit or "份",
+            unit_price=float(v.unit_price or 0),
+            cover_image=v.cover_image or "",
+            sort_order=int(v.sort_order or 0),
+            enabled=bool(v.enabled),
+        )
+        for v in updated
+    ]
+
+
+def _sync_run_out(result) -> CatalogSyncRunResult:
+    return CatalogSyncRunResult(
+        scanned=result.scanned,
+        matched=result.matched,
+        products_created=result.products_created,
+        products_updated=result.products_updated,
+        products_unchanged=result.products_unchanged,
+        listings_created=result.listings_created,
+        aliases_added=result.aliases_added,
+        skipped=result.skipped,
+        errors=list(result.errors),
+    )
+
+
+@router.get("/sync-settings", response_model=CatalogSyncSettingsOut)
+def get_sync_settings(
+    db: Session = Depends(get_database),
+    user: User = Depends(get_current_leader),
+) -> CatalogSyncSettingsOut:
+    data = CatalogSyncSettingsService(db).get_settings(user.id)
+    return CatalogSyncSettingsOut(**data)
+
+
+@router.put("/sync-settings", response_model=CatalogSyncSettingsOut)
+def update_sync_settings(
+    body: CatalogSyncSettingsUpdate,
+    db: Session = Depends(get_database),
+    user: User = Depends(get_current_leader),
+) -> CatalogSyncSettingsOut:
+    svc = CatalogSyncSettingsService(db)
+    was_enabled = svc.get_settings(user.id)["enabled"]
+    data = svc.set_enabled(user.id, body.enabled)
+    if body.enabled and not was_enabled:
+        CatalogSyncService(db).process_recent_announcements(
+            user_ids=[user.id],
+            auto_sync_only=False,
+            lookback_hours=72,
+        )
+        data = svc.get_settings(user.id)
+    return CatalogSyncSettingsOut(**data)
+
+
+@router.post("/sync/run", response_model=CatalogSyncRunResult)
+def run_catalog_sync(
+    lookback_hours: int = Query(default=72, ge=24, le=720),
+    db: Session = Depends(get_database),
+    user: User = Depends(get_current_leader),
+) -> CatalogSyncRunResult:
+    result = CatalogSyncService(db).process_recent_announcements(
+        user_ids=[user.id],
+        auto_sync_only=False,
+        lookback_hours=lookback_hours,
+    )
+    return _sync_run_out(result)
+
+
+@router.get("/sync/logs", response_model=list[CatalogSyncLogOut])
+def list_sync_logs(
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_database),
+    user: User = Depends(get_current_leader),
+) -> list[CatalogSyncLogOut]:
+    rows = CatalogSyncSettingsService(db).list_logs(user.id, limit=limit, offset=offset)
+    return [CatalogSyncLogOut(**row) for row in rows]

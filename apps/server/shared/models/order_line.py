@@ -26,8 +26,11 @@ class OrderLine(Base):
     __tablename__ = ORDER_LINES
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    chat_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey(f"{CHAT_GROUPS}.id", ondelete="CASCADE"), nullable=False, index=True
+    chat_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{CHAT_GROUPS}.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    seller_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{AUTH_USERS}.id", ondelete="SET NULL"), nullable=True, index=True
     )
     campaign_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey(f"{CAMP_CAMPAIGNS}.id", ondelete="SET NULL"), nullable=True, index=True
@@ -48,7 +51,11 @@ class OrderLine(Base):
         UUID(as_uuid=True), ForeignKey(f"{MSG_MESSAGES}.id", ondelete="SET NULL"), nullable=True
     )
     buyer_nickname: Mapped[str] = mapped_column(String(128), nullable=False, default="")
+    buyer_phone: Mapped[str] = mapped_column(String(32), nullable=False, default="")
     product_name: Mapped[str] = mapped_column(String(256), nullable=False)
+    order_source: Mapped[str] = mapped_column(String(32), nullable=False, default="wechat_group", index=True)
+    payment_status: Mapped[str] = mapped_column(String(32), nullable=False, default="none")
+    payment_trade_no: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     spec: Mapped[str] = mapped_column(String(128), nullable=False, default="")
     unit_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=0)
     quantity: Mapped[Decimal] = mapped_column(Numeric(12, 3), nullable=False, default=1)

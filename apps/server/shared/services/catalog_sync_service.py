@@ -13,20 +13,27 @@ from sqlalchemy.orm import Session
 
 from shared.integrations.catalog_announcement import (
     ANNOUNCE_RE,
-    SENDER_MARKERS,
     extract_announcement_product_title,
     is_announcement_sender,
     is_summary_announcement,
     parse_announcement,
     product_in_text,
 )
+from shared.integrations.catalog_product_diff import (
+    DesiredProductState,
+    build_update_fields,
+    diff_product,
+)
 from shared.integrations.catalog_variants import (
     _MARKER_CHAR,
     parse_variant_index_from_announcement,
+    parse_variant_rows_from_announcement,
 )
+from shared.models.catalog_sync_log import CatalogSyncLog
 from shared.models.message import Message
 from shared.models.product_catalog import CatalogListing, ProductCatalog
 from shared.models.subscription import ChatSubscription
+from shared.models.user import User
 from shared.services.catalog_service import CatalogService
 
 log = logging.getLogger(__name__)
@@ -39,7 +46,9 @@ _VARIANT_MARKER_RE = re.compile(_MARKER_CHAR)
 class CatalogSyncResult:
     scanned: int = 0
     matched: int = 0
+    products_created: int = 0
     products_updated: int = 0
+    products_unchanged: int = 0
     listings_created: int = 0
     aliases_added: int = 0
     skipped: int = 0
@@ -102,8 +111,30 @@ def _resolve_user_ids(db: Session, chat_id: uuid.UUID) -> list[uuid.UUID]:
     return list(dict.fromkeys(rows))
 
 
+def _user_auto_sync_enabled(db: Session, user_id: uuid.UUID) -> bool:
+    user = db.get(User, user_id)
+    return bool(user and user.catalog_auto_sync)
+
+
+def _chat_auto_sync_enabled(db: Session, user_id: uuid.UUID, chat_id: uuid.UUID) -> bool:
+    if not _user_auto_sync_enabled(db, user_id):
+        return False
+    sub = db.execute(
+        select(ChatSubscription).where(
+            ChatSubscription.user_id == user_id,
+            ChatSubscription.chat_id == chat_id,
+            ChatSubscription.enabled.is_(True),
+        )
+    ).scalar_one_or_none()
+    if sub is None:
+        return False
+    if sub.catalog_auto_sync is not None:
+        return bool(sub.catalog_auto_sync)
+    return True
+
+
 class CatalogSyncService:
-    """检测团长开团公告 → 更新 catalog_products + 创建 catalog_listings。"""
+    """检测团长开团公告 → 比对产品库 → 更新/新建 + 创建 catalog_listings。"""
 
     def __init__(self, db: Session):
         self.db = db
@@ -112,10 +143,12 @@ class CatalogSyncService:
     def process_recent_announcements(
         self,
         *,
+        user_ids: list[uuid.UUID] | None = None,
         chat_ids: list[uuid.UUID] | None = None,
         lookback_hours: int = 96,
         limit: int = 40,
         dry_run: bool = False,
+        auto_sync_only: bool = True,
     ) -> CatalogSyncResult:
         result = CatalogSyncResult()
         since = datetime.now(timezone.utc) - timedelta(hours=lookback_hours)
@@ -153,18 +186,22 @@ class CatalogSyncService:
                 continue
 
             result.scanned += 1
-            user_ids = _resolve_user_ids(self.db, msg.chat_id)
-            if not user_ids:
+            resolved_users = _resolve_user_ids(self.db, msg.chat_id)
+            if not resolved_users:
                 result.skipped += 1
                 continue
 
-            for user_id in user_ids:
+            for uid in resolved_users:
+                if user_ids is not None and uid not in user_ids:
+                    continue
+                if auto_sync_only and not _chat_auto_sync_enabled(self.db, uid, msg.chat_id):
+                    continue
                 try:
                     if dry_run:
                         products = list(
                             self.db.execute(
                                 select(ProductCatalog).where(
-                                    ProductCatalog.user_id == user_id,
+                                    ProductCatalog.user_id == uid,
                                     ProductCatalog.enabled.is_(True),
                                 )
                             ).scalars()
@@ -174,14 +211,66 @@ class CatalogSyncService:
                         else:
                             result.skipped += 1
                     else:
-                        self._sync_one_message(user_id, msg, body, result)
+                        self._sync_one_message(uid, msg, body, result)
                 except Exception as exc:
-                    log.exception("catalog sync msg=%s user=%s", msg.id, user_id)
+                    log.exception("catalog sync msg=%s user=%s", msg.id, uid)
                     result.errors.append(f"{msg.id}: {exc}")
+                    self._write_log(
+                        uid,
+                        msg,
+                        action="skipped",
+                        error=str(exc),
+                    )
 
-        if not dry_run and (result.listings_created or result.products_updated):
-            self.db.commit()
         return result
+
+    def _write_log(
+        self,
+        user_id: uuid.UUID,
+        msg: Message,
+        *,
+        action: str,
+        catalog_id: uuid.UUID | None = None,
+        listing_id: uuid.UUID | None = None,
+        changed_fields: list[str] | None = None,
+        error: str = "",
+    ) -> None:
+        row = CatalogSyncLog(
+            id=uuid.uuid4(),
+            user_id=user_id,
+            message_id=msg.id,
+            chat_id=msg.chat_id,
+            catalog_id=catalog_id,
+            listing_id=listing_id,
+            action=action,
+            changed_fields=list(changed_fields or []),
+            error=error or "",
+        )
+        self.db.add(row)
+        self.db.commit()
+
+    def _build_desired(
+        self,
+        body: str,
+        product: ProductCatalog,
+        *,
+        imgs,
+        parsed,
+        detail: str,
+    ) -> DesiredProductState:
+        default_spec = (parsed.spec or "").split("；")[0].strip()
+        variant_rows = parse_variant_rows_from_announcement(body, default_spec=default_spec)
+        return DesiredProductState(
+            spec=parsed.spec or "",
+            unit=parsed.unit or product.unit or "份",
+            unit_price=float(parsed.unit_price or 0),
+            short_desc=parsed.short_desc or "",
+            detail=detail,
+            cover_image=imgs.cover_image or "",
+            images=list(imgs.images or []),
+            tags=list(parsed.tags or []),
+            variant_rows=variant_rows,
+        )
 
     def _sync_one_message(
         self,
@@ -190,6 +279,10 @@ class CatalogSyncService:
         body: str,
         result: CatalogSyncResult,
     ) -> None:
+        from shared.integrations.catalog_announcement_images import resolve_announcement_images
+        from shared.services.catalog_announcement_lookup import AnnouncementHit
+        from shared.services.catalog_variant_service import CatalogVariantService
+
         products = list(
             self.db.execute(
                 select(ProductCatalog).where(
@@ -199,10 +292,12 @@ class CatalogSyncService:
             ).scalars()
         )
         matched = _match_products(products, body)
+        created = False
         if not matched:
             title = extract_announcement_product_title(body)
             if not title:
                 result.skipped += 1
+                self._write_log(user_id, msg, action="skipped", error="no_title")
                 return
             row = self.catalog.create(
                 user_id,
@@ -211,6 +306,8 @@ class CatalogSyncService:
                 unit="份",
             )
             matched = [row]
+            created = True
+            result.products_created += 1
             log.info("自动创建产品 %s ← 公告 %s", title, msg.id)
 
         for product in matched:
@@ -221,9 +318,6 @@ class CatalogSyncService:
             if pub_at and pub_at.tzinfo is None:
                 pub_at = pub_at.replace(tzinfo=timezone.utc)
 
-            from shared.integrations.catalog_announcement_images import resolve_announcement_images
-            from shared.services.catalog_announcement_lookup import AnnouncementHit
-
             hit = AnnouncementHit(
                 message_id=msg.id,
                 chat_id=msg.chat_id,
@@ -233,41 +327,60 @@ class CatalogSyncService:
                 content=body,
             )
             imgs = resolve_announcement_images(self.db, hit, product.canonical_name)
-
-            update_fields: dict = {
-                "last_published_at": pub_at,
-                "detail": detail,
-            }
-            if imgs.cover_image:
-                update_fields["cover_image"] = imgs.cover_image
-            if imgs.images:
-                update_fields["images"] = imgs.images
-            if parsed.short_desc:
-                update_fields["short_desc"] = parsed.short_desc
-            if parsed.spec:
-                update_fields["spec"] = parsed.spec
-            if parsed.unit_price and float(parsed.unit_price) > 0:
-                update_fields["unit_price"] = parsed.unit_price
-            if parsed.unit:
-                update_fields["unit"] = parsed.unit
-            if parsed.tags:
-                update_fields["tags"] = parsed.tags
-
-            self.catalog.update(product.id, **update_fields)
-            result.products_updated += 1
-
-            from shared.services.catalog_variant_service import CatalogVariantService
+            desired = self._build_desired(body, product, imgs=imgs, parsed=parsed, detail=detail)
 
             variant_svc = CatalogVariantService(self.db)
-            variants = variant_svc.upsert_from_announcement(
-                user_id,
-                product.id,
-                body,
-                image_urls=imgs.images or [],
-            )
-            result.aliases_added += len(variants)
+            existing_variants = variant_svc.list_for_product(product.id)
 
-            self.catalog.create_listing(
+            if created:
+                action = "created"
+                changed_fields: list[str] = ["all"]
+                update_fields: dict = {
+                    "detail": desired.detail,
+                }
+                if desired.spec:
+                    update_fields["spec"] = desired.spec
+                if desired.short_desc:
+                    update_fields["short_desc"] = desired.short_desc
+                if desired.unit:
+                    update_fields["unit"] = desired.unit
+                if desired.unit_price > 0:
+                    update_fields["unit_price"] = desired.unit_price
+                if desired.cover_image:
+                    update_fields["cover_image"] = desired.cover_image
+                if desired.images:
+                    update_fields["images"] = desired.images
+                if desired.tags:
+                    update_fields["tags"] = desired.tags
+                self.catalog.update(product.id, **update_fields)
+                variants = variant_svc.upsert_from_announcement(
+                    user_id,
+                    product.id,
+                    body,
+                    image_urls=imgs.images or [],
+                )
+            else:
+                diff = diff_product(product, existing_variants, desired)
+                if diff.is_consistent:
+                    action = "unchanged"
+                    changed_fields = []
+                    variants = existing_variants
+                    result.products_unchanged += 1
+                else:
+                    action = "updated"
+                    changed_fields = diff.changed_fields
+                    update_fields = build_update_fields(product, desired, diff)
+                    if update_fields:
+                        self.catalog.update(product.id, **update_fields)
+                    result.products_updated += 1
+                    variants = variant_svc.upsert_from_announcement(
+                        user_id,
+                        product.id,
+                        body,
+                        image_urls=imgs.images or [],
+                    )
+
+            listing = self.catalog.create_listing(
                 user_id,
                 product.id,
                 chat_id=msg.chat_id,
@@ -281,60 +394,71 @@ class CatalogSyncService:
             result.listings_created += 1
 
             alias_added = 0
-            for alias in parsed.aliases:
-                try:
-                    self.catalog.add_alias(user_id, product.id, alias, source="announcement")
-                    alias_added += 1
-                except Exception:
-                    pass
+            if action in ("created", "updated"):
+                for alias in parsed.aliases:
+                    try:
+                        self.catalog.add_alias(user_id, product.id, alias, source="announcement")
+                        alias_added += 1
+                    except Exception:
+                        pass
 
-            variant_map = parse_variant_index_from_announcement(body)
-            base = _infer_variant_base(body, product.canonical_name)
-            for v in variants:
-                try:
-                    self.catalog.add_alias(
-                        user_id,
-                        product.id,
-                        v.variant_name,
-                        source="announcement",
-                        catalog_variant_id=v.id,
-                    )
-                    alias_added += 1
-                except Exception:
-                    pass
-                if v.marker and base:
-                    combo = f"{base}{v.marker}"
+                variant_map = parse_variant_index_from_announcement(body)
+                base = _infer_variant_base(body, product.canonical_name)
+                for v in variants:
                     try:
                         self.catalog.add_alias(
                             user_id,
                             product.id,
-                            combo,
+                            v.variant_name,
                             source="announcement",
                             catalog_variant_id=v.id,
                         )
                         alias_added += 1
                     except Exception:
                         pass
-            for marker, name in variant_map.items():
-                if any(v.marker == marker for v in variants):
-                    continue
-                try:
-                    self.catalog.add_alias(user_id, product.id, name, source="announcement")
-                    alias_added += 1
-                except Exception:
-                    pass
-                if base:
-                    combo = f"{base}{marker}"
+                    if v.marker and base:
+                        combo = f"{base}{v.marker}"
+                        try:
+                            self.catalog.add_alias(
+                                user_id,
+                                product.id,
+                                combo,
+                                source="announcement",
+                                catalog_variant_id=v.id,
+                            )
+                            alias_added += 1
+                        except Exception:
+                            pass
+                for marker, name in variant_map.items():
+                    if any(v.marker == marker for v in variants):
+                        continue
                     try:
-                        self.catalog.add_alias(user_id, product.id, combo, source="announcement")
+                        self.catalog.add_alias(user_id, product.id, name, source="announcement")
                         alias_added += 1
                     except Exception:
                         pass
+                    if base:
+                        combo = f"{base}{marker}"
+                        try:
+                            self.catalog.add_alias(user_id, product.id, combo, source="announcement")
+                            alias_added += 1
+                        except Exception:
+                            pass
 
             result.aliases_added += alias_added
+            self._write_log(
+                user_id,
+                msg,
+                action=action,
+                catalog_id=product.id,
+                listing_id=listing.id,
+                changed_fields=changed_fields,
+            )
             log.info(
-                "catalog sync %s ← msg %s listing+aliases(%s)",
+                "catalog sync %s action=%s msg=%s listing=%s aliases=%s",
                 product.canonical_name,
+                action,
                 msg.id,
+                listing.id,
                 alias_added,
             )
