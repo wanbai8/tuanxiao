@@ -64,6 +64,7 @@
       <view v-else class="table card">
         <view class="table-head row">
           <text class="cell product">商品名称</text>
+          <text class="cell spec">规格</text>
           <text class="cell num">数量</text>
           <text class="cell num">人数</text>
         </view>
@@ -83,8 +84,9 @@
             <view v-else class="product-thumb product-thumb--ph">
               <text class="product-thumb-letter">{{ row.product.slice(0, 1) }}</text>
             </view>
-            <text class="product-name">{{ row.spec ? `${row.product}（${row.spec}）` : row.product }}</text>
+            <text class="product-name">{{ row.product }}</text>
           </view>
+          <text class="cell spec wrap">{{ row.spec || '—' }}</text>
           <text class="cell num qty">{{ formatQuantity(row.quantity, row.unit) }}</text>
           <text class="cell num">{{ row.buyer_count }}</text>
         </view>
@@ -410,7 +412,15 @@ function formatIncome(n: number): string {
   box-sizing: border-box;
 
   &.product {
-    flex: 2.2;
+    flex: 1.8;
+    min-width: 0;
+  }
+
+  &.spec {
+    flex: 1.1;
+    min-width: 0;
+    font-size: 22rpx;
+    color: $color-text-secondary;
   }
 
   &.product-cell {
