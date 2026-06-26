@@ -9,7 +9,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from analyzer.quantity import COUNT_UNITS, normalize_unit
+from analyzer.quantity import COUNT_UNITS, is_one_fen_order, normalize_unit
 from analyzer.text_clean import match_name_candidates, split_leading_marker
 from analyzer.trust import REVIEW_AUTO_OK, REVIEW_PENDING
 from shared.integrations.catalog_variants import normalize_marker, split_base_and_marker
@@ -55,6 +55,8 @@ def assess_catalog_match(
     user_id: uuid.UUID,
     raw_name: str,
     order_unit: str,
+    *,
+    order_qty: float | None = None,
 ) -> CatalogAssessResult:
     """品名 + 单位与产品库比对；对不上则 needs_review。"""
     matched = match_product(db, user_id, raw_name)
@@ -64,7 +66,10 @@ def assess_catalog_match(
     reasons: list[str] = []
     if matched.review_status == REVIEW_PENDING:
         reasons.append("fuzzy_name")
-    if not units_compatible(order_unit, matched.unit):
+    unit_ok = units_compatible(order_unit, matched.unit)
+    if not unit_ok and not (
+        order_qty is not None and is_one_fen_order(order_qty, order_unit)
+    ):
         reasons.append("unit_mismatch")
     if reasons:
         return CatalogAssessResult(matched, True, ";".join(reasons))
@@ -78,6 +83,7 @@ def assess_catalog_for_subscribers(
     order_unit: str,
     *,
     prefer_user_id: uuid.UUID | None = None,
+    order_qty: float | None = None,
 ) -> tuple[uuid.UUID | None, CatalogAssessResult]:
     """多订阅账号时逐个团长产品库比对，优先用 prefer 且无需复核的命中。"""
     seen: set[uuid.UUID] = set()
@@ -95,14 +101,16 @@ def assess_catalog_for_subscribers(
     best_uid: uuid.UUID | None = None
     best: CatalogAssessResult | None = None
     for uid in ordered:
-        assess = assess_catalog_match(db, uid, raw_name, order_unit)
+        assess = assess_catalog_match(db, uid, raw_name, order_unit, order_qty=order_qty)
         if assess.matched and not assess.needs_review:
             return uid, assess
         if assess.matched and best is None:
             best_uid, best = uid, assess
     if best is not None:
         return best_uid, best
-    return ordered[0], assess_catalog_match(db, ordered[0], raw_name, order_unit)
+    return ordered[0], assess_catalog_match(
+        db, ordered[0], raw_name, order_unit, order_qty=order_qty
+    )
 
 
 def match_product(db: Session, user_id: uuid.UUID, raw_name: str) -> ProductMatchResult | None:

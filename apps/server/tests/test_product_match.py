@@ -40,6 +40,36 @@ def test_units_compatible_fen_generic():
     assert not units_compatible("份", "斤")
 
 
+def test_assess_one_fen_skips_unit_mismatch_for_catalog_unit():
+    db = MagicMock()
+    cat_id = uuid.uuid4()
+    cat = MagicMock()
+    cat.id = cat_id
+    cat.enabled = True
+    cat.canonical_name = "虾肉馄饨"
+    cat.unit = "袋"
+    cat.unit_price = Decimal("10")
+
+    def execute_side_effect(stmt):
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = cat
+        result.first.return_value = None
+        result.scalars.return_value = iter([])
+        result.all.return_value = []
+        return result
+
+    db.execute.side_effect = execute_side_effect
+    db.get.return_value = cat
+
+    out = assess_catalog_match(db, uuid.uuid4(), "虾肉馄饨", "份", order_qty=1)
+    assert not out.needs_review
+    assert out.matched is not None
+
+    out2 = assess_catalog_match(db, uuid.uuid4(), "虾肉馄饨", "份", order_qty=2)
+    assert out2.needs_review
+    assert out2.reason and "unit_mismatch" in out2.reason
+
+
 def test_assess_unit_mismatch_weight_only():
     db = MagicMock()
     cat_id = uuid.uuid4()

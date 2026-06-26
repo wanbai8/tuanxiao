@@ -34,6 +34,12 @@ def normalize_qty_unit(qty: float, unit: str) -> tuple[float, str]:
     return qty, unit
 
 
+def is_one_fen_order(qty: float, unit: str) -> bool:
+    """一份 — 口语计数，入库按产品库登记单位。"""
+    q, u = normalize_qty_unit(qty, unit)
+    return u == "份" and abs(q - 1.0) < 0.01
+
+
 def count_units_compatible(order_unit: str, catalog_unit: str) -> bool:
     ou = normalize_unit(order_unit)
     cu = normalize_unit(catalog_unit)
@@ -41,11 +47,13 @@ def count_units_compatible(order_unit: str, catalog_unit: str) -> bool:
 
 
 def coerce_to_catalog_unit(qty: float, order_unit: str, catalog_unit: str) -> tuple[float, str]:
-    """个/份/盒 按 1:1 换算为产品库登记单位。"""
+    """个/份/盒 按 1:1 换算为产品库登记单位；一份口语计数优先跟产品库单位。"""
     qty, ou = normalize_qty_unit(qty, order_unit)
     cu = normalize_unit(catalog_unit or ou)
     if ou == cu:
         return qty, ou
+    if is_one_fen_order(qty, ou) and cu:
+        return 1.0, cu
     if count_units_compatible(ou, cu):
         return qty, cu
     return qty, ou
@@ -89,4 +97,7 @@ assert store_quantity(1, "斤") == (0.5, "公斤", False)
 assert store_quantity(0.5, "公斤")[0] == 0.5
 assert coerce_to_catalog_unit(2, "个", "份") == (2, "份")
 assert coerce_to_catalog_unit(1, "盒", "个") == (1, "个")
+assert coerce_to_catalog_unit(1, "份", "袋") == (1, "袋")
+assert is_one_fen_order(1, "份")
+assert not is_one_fen_order(2, "份")
 assert bucket_count_unit("盒") == "份"

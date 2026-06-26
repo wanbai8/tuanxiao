@@ -669,6 +669,7 @@ class AnalyzerPipeline:
                     d.product_name or "",
                     unit,
                     prefer_user_id=owner_id,
+                    order_qty=qty_val,
                 )
                 matched = assess.matched
                 if matched:

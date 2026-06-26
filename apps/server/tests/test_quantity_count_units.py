@@ -17,6 +17,9 @@ def test_coerce_to_catalog_unit():
     assert coerce_to_catalog_unit(2, "个", "份") == (2, "份")
     assert coerce_to_catalog_unit(3, "盒", "个") == (3, "个")
     assert coerce_to_catalog_unit(1, "份", "份") == (1, "份")
+    assert coerce_to_catalog_unit(1, "份", "盒") == (1, "盒")
+    assert coerce_to_catalog_unit(1, "份", "袋") == (1, "袋")
+    assert coerce_to_catalog_unit(2, "份", "盒") == (2, "盒")
 
 
 def test_bucket_count_unit():
