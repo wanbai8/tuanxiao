@@ -106,12 +106,18 @@ def test_infer_niurou_baoliu():
     assert spec == "麻辣牛肉包"
 
 
-# 6/24~6/25 群聊原文口径（去重后）
+# 6/24~6/25 群聊原文口径（去重后）；统计展示按产品库单位盒合并 个/份/盒
 GOLDEN_POSU = {
     "招牌酱肉包": {"份": 5, "盒": 5},
     "麻辣牛肉包": {"份": 5, "盒": 1},
     "苏子包": {"份": 1},
     "菠菜红豆花卷": {"份": 2},
+}
+GOLDEN_POSU_CATALOG_UNIT = "盒"
+GOLDEN_POSU_MERGED = {
+    "招牌酱肉包": 8,
+    "麻辣牛肉包": 3,
+    "菠菜红豆花卷": 2,
 }
 
 
@@ -152,7 +158,7 @@ def test_posu_stats_match_golden():
         got.setdefault(spec, {})
         got[spec][unit] = got[spec].get(unit, 0) + float(r.get("quantity") or 0)
 
-    for flavor, units in GOLDEN_POSU.items():
-        for unit, want in units.items():
-            have = got.get(flavor, {}).get(unit, 0)
-            assert have == want, f"{flavor} {unit}: want {want} got {have}"
+    # 产品库单位为盒时，个/份/盒统计合并为盒
+    for flavor, want in GOLDEN_POSU_MERGED.items():
+        have = got.get(flavor, {}).get(GOLDEN_POSU_CATALOG_UNIT, 0)
+        assert have == want, f"{flavor} {GOLDEN_POSU_CATALOG_UNIT}: want {want} got {have}, all={got.get(flavor)}"

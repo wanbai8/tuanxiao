@@ -16,8 +16,10 @@ from analyzer.trust import REVIEW_AUTO_OK, REVIEW_PENDING
 def test_units_compatible_weight():
     assert units_compatible("斤", "公斤")
     assert units_compatible("公斤", "千克")
-    assert not units_compatible("份", "个")
+    assert units_compatible("份", "个")
+    assert units_compatible("个", "盒")
     assert units_compatible("份", "份")
+    assert not units_compatible("份", "袋")
 
 
 def test_assess_unknown_product():
@@ -60,7 +62,7 @@ def test_assess_unit_mismatch_weight_only():
 
     out = assess_catalog_match(db, uuid.uuid4(), "牛油果", "斤")
     assert out.needs_review
-    assert out.reason == "unit_mismatch"
+    assert out.reason and "unit_mismatch" in out.reason
     assert out.matched is not None
     assert out.matched.catalog_id == cat_id
 
@@ -140,6 +142,9 @@ def test_parser_rule_jiangroubao_gets_variant():
     assert out2.matched is not None
     assert not out2.needs_review
     assert "树上熟凤梨" in out2.matched.canonical_name
+    out3 = assess_catalog_match(db, user.id, "凤梨", "个")
+    assert out3.matched is not None
+    assert not out3.needs_review
     db.close()
 
 

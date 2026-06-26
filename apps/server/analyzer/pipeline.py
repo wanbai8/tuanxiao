@@ -23,7 +23,7 @@ from analyzer.cancel import (
 )
 from analyzer.llm import analyze_message, is_llm_enabled
 from analyzer.prefilter import is_plausible_order_line, should_analyze_with_llm
-from analyzer.quantity import normalize_unit, store_quantity
+from analyzer.quantity import coerce_to_catalog_unit, normalize_unit, store_quantity
 from analyzer.text_clean import strip_at_mentions
 from analyzer.context import (
     build_product_context,
@@ -674,6 +674,7 @@ class AnalyzerPipeline:
                         matched,
                         fallback_name=product_name,
                     )
+                    qty_val, unit = coerce_to_catalog_unit(qty_val, unit, matched.unit)
                     if assess.needs_review:
                         catalog_needs_review = True
                         line_review = REVIEW_PENDING

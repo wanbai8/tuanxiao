@@ -9,7 +9,7 @@ from sqlalchemy import String, case, cast, func, literal, or_, select
 from sqlalchemy.orm import Session
 
 from analyzer.product_match import match_product
-from analyzer.quantity import normalize_qty_unit
+from analyzer.quantity import bucket_count_unit, coerce_to_catalog_unit, normalize_qty_unit
 from analyzer.trust import REVIEW_PENDING
 from analyzer.text_clean import normalize_product_name_for_match, strip_at_mentions
 from shared.models.chat import Chat
@@ -363,6 +363,11 @@ class StatsService:
         if not spec and variant:
             spec = (variant.variant_name or "").strip()
 
+        if cid and cid in catalogs:
+            qty, unit = coerce_to_catalog_unit(qty, unit, catalogs[cid].unit)
+        else:
+            unit = bucket_count_unit(unit)
+
         chat_key = "" if merge_across else str(line.chat_id)
         cover = ""
         if cid and cid in catalogs:
@@ -409,6 +414,10 @@ class StatsService:
                 if matched.catalog_variant_id and matched.catalog_variant_id in variants:
                     resolved_vid = matched.catalog_variant_id
                     variant = variants[resolved_vid]
+        if cid and cid in catalogs:
+            qty, unit = coerce_to_catalog_unit(qty, unit, catalogs[cid].unit)
+        else:
+            unit = bucket_count_unit(unit)
         chat_key = "" if merge_across else str(line.chat_id)
         if cid and cid in catalogs:
             cat = catalogs[cid]

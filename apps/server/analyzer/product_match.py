@@ -9,7 +9,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from analyzer.quantity import normalize_unit
+from analyzer.quantity import COUNT_UNITS, normalize_unit
 from analyzer.text_clean import match_name_candidates, split_leading_marker
 from analyzer.trust import REVIEW_AUTO_OK, REVIEW_PENDING
 from shared.integrations.catalog_variants import normalize_marker, split_base_and_marker
@@ -45,8 +45,7 @@ def units_compatible(order_unit: str, catalog_unit: str) -> bool:
         return True
     if ou in _WEIGHT_UNITS and cu in _WEIGHT_UNITS:
         return True
-    # ponytail: 接龙「份」常作通称，与个/盒/袋等非重量单位等价
-    if ou == "份" and cu not in _WEIGHT_UNITS:
+    if ou in COUNT_UNITS and cu in COUNT_UNITS:
         return True
     return False
 
@@ -517,7 +516,9 @@ def apply_match_to_draft(db: Session, user_id: uuid.UUID, raw_name: str) -> Prod
         return None
 
 
-# ponytail: 重量单位互通；份与个/盒等非重量单位等价
+# ponytail: 重量互通；个/份/盒 1:1 互通
 assert units_compatible("斤", "公斤")
 assert units_compatible("份", "盒")
+assert units_compatible("个", "份")
 assert not units_compatible("份", "斤")
+assert not units_compatible("份", "袋")
