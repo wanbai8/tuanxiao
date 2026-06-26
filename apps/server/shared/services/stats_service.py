@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from analyzer.product_match import match_product
 from analyzer.quantity import bucket_count_unit, coerce_to_catalog_unit, normalize_qty_unit
-from analyzer.trust import REVIEW_PENDING
+from analyzer.trust import REVIEW_PENDING, TRUSTED_REVIEW_STATUSES
 from analyzer.text_clean import normalize_product_name_for_match, strip_at_mentions
 from shared.models.chat import Chat
 from shared.models.message import Message
@@ -535,6 +535,7 @@ class StatsService:
             OrderLine.deleted_at.is_(None),
             OrderLine.message_at >= start,
             OrderLine.message_at <= end,
+            OrderLine.review_status.in_(TRUSTED_REVIEW_STATUSES),
         ]
         if pub_clause is not None:
             base_where.append(pub_clause)

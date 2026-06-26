@@ -17,7 +17,7 @@ from analyzer.prefilter import is_plausible_order_line
 
 log = logging.getLogger("analyzer.purge")
 
-_BAD_NAME = re.compile(r"多少|怎么|谢谢|请问|订单取消|回复|猪肝.*猪蹄|咋卖|[\d]+元|✅|❌|现价|原价")
+_BAD_NAME = re.compile(r"多少|怎么|谢谢|请问|订单取消|回复|猪肝.*猪蹄|咋卖|[\d]+元|✅|❌|现价|原价|多余|有没有")
 _REPLY_LONG = re.compile(r"^↳\s*回复")
 
 

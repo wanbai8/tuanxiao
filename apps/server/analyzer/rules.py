@@ -35,7 +35,7 @@ class RuleOrderDraft:
     needs_review: bool
 
 
-_QUESTION = re.compile(r"多少|怎么卖|多少钱|怎么[卖买]|什么价|报量|吗[？?]?$|[？?]$")
+_QUESTION = re.compile(r"多少|怎么卖|多少钱|怎么[卖买]|什么价|报量|吗[？?]?$|[？?]$|多余|有没有|还有吗")
 
 
 def looks_like_order(text: str) -> bool:
