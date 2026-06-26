@@ -189,7 +189,7 @@
     </view>
 
     <view class="footer safe-bottom">
-      <button class="footer-btn outline" @tap="loadOrders">刷新</button>
+      <button class="footer-btn outline" @tap="loadOrders({ sync: true })">刷新</button>
       <button class="footer-btn primary" @tap="openCreate">补录订单</button>
     </view>
   </view>
@@ -331,7 +331,7 @@ onShow(() => {
 
 onPullDownRefresh(async () => {
   try {
-    await loadOrders({ silent: true })
+    await loadOrders({ silent: true, sync: true })
   } finally {
     uni.stopPullDownRefresh()
   }
@@ -370,9 +370,12 @@ function setOrderSource(source: '' | 'mini_shop') {
   loadOrders()
 }
 
-async function loadOrders(options?: { silent?: boolean }) {
+async function loadOrders(options?: { silent?: boolean; sync?: boolean }) {
   if (!options?.silent) loading.value = true
   editingId.value = ''
+  const doSync =
+    options?.sync ??
+    false /* 明细是下钻只读；同步在统计页/query 已做过，默认不再阻塞拉微信 */
   try {
     const res = await fetchOrderLines({
       chat_ids: selectedChatIds.value,
@@ -381,7 +384,7 @@ async function loadOrders(options?: { silent?: boolean }) {
       product: product.value || undefined,
       order_source: orderSource.value,
       include_children: includeChildren.value,
-      sync: orderSource.value !== 'mini_shop',
+      sync: doSync && orderSource.value !== 'mini_shop',
     })
     orders.value = res.items
     total.value = res.total

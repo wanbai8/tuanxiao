@@ -248,7 +248,6 @@ class OrderLineService:
         msg_ids = {line.message_id for line in lines if line.message_id}
         wxid_by_msg = avatar_svc.sender_wxid_by_message_id(msg_ids)
         wxids = {w for w in wxid_by_msg.values() if w}
-        avatar_svc.sync_wxids(wxids)
         urls = avatar_svc.url_map(wxids)
         result: list[dict] = []
         for line in lines:
