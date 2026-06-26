@@ -127,7 +127,6 @@ const resetting = ref(false)
 const loadingText = ref('查询中…')
 const queried = ref(false)
 const result = ref<StatsSummary>({ rows: [], total_amount: 0, pending_review_count: 0 })
-const parsePendingBaseline = ref(0)
 const parseProgress = ref({ total: 0, done: 0 })
 
 const isParsing = computed(
@@ -248,29 +247,26 @@ async function runQuery(options?: { silent?: boolean; sync?: boolean }) {
 
 function updateParseProgress() {
   if (parseProgress.value.total <= 0) return
-  const pending = result.value.parse_pending_count ?? 0
-  const done = Math.min(
-    parseProgress.value.total,
-    Math.max(0, parsePendingBaseline.value - pending),
-  )
+  const remaining =
+    result.value.parse_pending_in_range ?? result.value.parse_pending_count ?? 0
+  const done = Math.max(0, parseProgress.value.total - remaining)
   parseProgress.value = { ...parseProgress.value, done }
 }
 
 function finishParseProgress() {
   parseProgress.value = { total: 0, done: 0 }
-  parsePendingBaseline.value = 0
 }
 
 async function pollAfterReparse() {
   updateParseProgress()
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 120; i++) {
     if (parseProgress.value.done >= parseProgress.value.total) {
       finishParseProgress()
       uni.showToast({ title: '解析完成', icon: 'success' })
       await runQuery({ silent: true, sync: false })
       return
     }
-    await new Promise((r) => setTimeout(r, 5_000))
+    await new Promise((r) => setTimeout(r, 3_000))
     await runQuery({ silent: true, sync: false })
     updateParseProgress()
   }
@@ -306,7 +302,6 @@ function handleReset() {
             duration: 2800,
           })
           await runQuery({ silent: true, sync: false })
-          parsePendingBaseline.value = result.value.parse_pending_count ?? 0
           void pollAfterReparse()
         } else {
           finishParseProgress()

@@ -787,7 +787,7 @@ def run_reparse_pending_in_thread(
 
     db = get_session_factory()()
     try:
-        pipe = AnalyzerPipeline(db, use_llm_fallback=True)
+        pipe = AnalyzerPipeline(db, use_llm_fallback=False)
         total_parsed = 0
         total_lines = 0
         for batch in range(100):

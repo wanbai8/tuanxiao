@@ -40,6 +40,8 @@ export interface StatsSummary {
   pending_review_count?: number
   /** 群内仍有待机器解析的消息数 */
   parse_pending_count?: number
+  /** 当前查询日期范围内待解析消息数（重置进度用） */
+  parse_pending_in_range?: number
   sync?: StatsSyncMeta | null
 }
 

@@ -658,6 +658,31 @@ class StatsService:
             or 0
         )
 
+    def pending_parse_count_in_range(
+        self,
+        user_id: uuid.UUID,
+        chat_ids: list[uuid.UUID],
+        date_from: date,
+        date_to: date,
+    ) -> int:
+        ids = self._resolve_chat_ids(user_id, chat_ids)
+        if not ids:
+            return 0
+        start, end = self._range_bounds(date_from, date_to)
+        return int(
+            self.db.execute(
+                select(func.count())
+                .select_from(Message)
+                .where(
+                    Message.chat_id.in_(ids),
+                    Message.parse_status == "pending",
+                    Message.sent_at >= start,
+                    Message.sent_at <= end,
+                )
+            ).scalar_one()
+            or 0
+        )
+
     def order_lines(
         self,
         user_id: uuid.UUID,

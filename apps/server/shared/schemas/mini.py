@@ -95,6 +95,7 @@ class StatsSummaryOut(BaseModel):
     total_amount: float = 0
     pending_review_count: int = 0
     parse_pending_count: int = 0
+    parse_pending_in_range: int = 0
     sync: StatsSyncOut | None = None
 
 
