@@ -43,26 +43,23 @@
       <view class="query-actions">
         <button
           class="query-btn btn-primary"
+          :class="{ 'query-btn--progress': isParsing }"
           :loading="loading"
           :loading-text="loadingText"
+          :disabled="isParsing"
           @tap="runQuery"
         >
-          查询统计
+          {{ queryBtnText }}
         </button>
         <button
           class="reset-btn"
           :loading="resetting"
-          :disabled="loading"
+          :disabled="loading || isParsing"
           @tap="handleReset"
         >
           重置
         </button>
       </view>
-    </view>
-
-    <view v-if="queried && (result.parse_pending_count ?? 0) > 0" class="parse-banner card">
-      <text>还有 {{ result.parse_pending_count }} 条消息解析中，数字可能不完整</text>
-      <text class="parse-link" @tap="refreshWhileParsing">刷新</text>
     </view>
 
     <view v-if="queried && (result.pending_review_count ?? 0) > 0" class="pending-banner card" @tap="goPending">
@@ -130,6 +127,17 @@ const resetting = ref(false)
 const loadingText = ref('查询中…')
 const queried = ref(false)
 const result = ref<StatsSummary>({ rows: [], total_amount: 0, pending_review_count: 0 })
+const parsePendingBaseline = ref(0)
+const parseProgress = ref({ total: 0, done: 0 })
+
+const isParsing = computed(
+  () => parseProgress.value.total > 0 && parseProgress.value.done < parseProgress.value.total,
+)
+const queryBtnText = computed(() =>
+  isParsing.value
+    ? `统计进度 ${parseProgress.value.done}/${parseProgress.value.total}`
+    : '查询统计',
+)
 
 const presetTabs = [
   { key: 'today' as DatePreset, label: '今天' },
@@ -229,13 +237,7 @@ async function runQuery(options?: { silent?: boolean; sync?: boolean }) {
         icon: 'none',
       })
     }
-    if ((data.parse_pending_count ?? 0) > 0 && !options?.silent) {
-      uni.showToast({
-        title: `解析中 ${data.parse_pending_count} 条，稍后刷新`,
-        icon: 'none',
-        duration: 2500,
-      })
-    }
+    updateParseProgress()
   } catch (e) {
     toastApiError(e, '查询失败')
   } finally {
@@ -244,20 +246,36 @@ async function runQuery(options?: { silent?: boolean; sync?: boolean }) {
   }
 }
 
-async function pollAfterReparse() {
-  for (let i = 0; i < 60; i++) {
-    await new Promise((r) => setTimeout(r, 5_000))
-    await runQuery({ silent: true, sync: false })
-    if ((result.value.parse_pending_count ?? 0) === 0) {
-      uni.showToast({ title: '解析完成', icon: 'success' })
-      return
-    }
-  }
-  uni.showToast({ title: '仍在后台解析，可稍后再查', icon: 'none' })
+function updateParseProgress() {
+  if (parseProgress.value.total <= 0) return
+  const pending = result.value.parse_pending_count ?? 0
+  const done = Math.min(
+    parseProgress.value.total,
+    Math.max(0, parsePendingBaseline.value - pending),
+  )
+  parseProgress.value = { ...parseProgress.value, done }
 }
 
-function refreshWhileParsing() {
-  void runQuery({ silent: false, sync: false })
+function finishParseProgress() {
+  parseProgress.value = { total: 0, done: 0 }
+  parsePendingBaseline.value = 0
+}
+
+async function pollAfterReparse() {
+  updateParseProgress()
+  for (let i = 0; i < 60; i++) {
+    if (parseProgress.value.done >= parseProgress.value.total) {
+      finishParseProgress()
+      uni.showToast({ title: '解析完成', icon: 'success' })
+      await runQuery({ silent: true, sync: false })
+      return
+    }
+    await new Promise((r) => setTimeout(r, 5_000))
+    await runQuery({ silent: true, sync: false })
+    updateParseProgress()
+  }
+  finishParseProgress()
+  uni.showToast({ title: '仍在后台解析，可稍后再查', icon: 'none' })
 }
 
 function handleReset() {
@@ -281,14 +299,17 @@ function handleReset() {
           to: to.value,
         })
         if (out.background) {
+          parseProgress.value = { total: out.messages_queued, done: 0 }
           uni.showToast({
             title: `已排队 ${out.messages_queued} 条，后台解析中`,
             icon: 'none',
             duration: 2800,
           })
           await runQuery({ silent: true, sync: false })
+          parsePendingBaseline.value = result.value.parse_pending_count ?? 0
           void pollAfterReparse()
         } else {
+          finishParseProgress()
           uni.showToast({
             title: `已重跑 ${out.parsed} 条，新增 ${out.order_lines} 单`,
             icon: 'none',
@@ -464,6 +485,14 @@ function goExport() {
   height: 88rpx;
   line-height: 88rpx;
   font-size: 30rpx;
+
+  &--progress {
+    font-size: 26rpx;
+  }
+
+  &[disabled] {
+    opacity: 0.65;
+  }
 }
 
 .reset-btn {
@@ -536,23 +565,6 @@ function goExport() {
   &:active {
     opacity: 0.85;
   }
-}
-
-.parse-banner {
-  margin-top: 20rpx;
-  padding: 24rpx 28rpx;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 26rpx;
-  color: #b8860b;
-  background: #fffbf0;
-  border: 1rpx solid rgba(#b8860b, 0.25);
-}
-
-.parse-link {
-  color: $color-primary;
-  flex-shrink: 0;
 }
 
 .pending-link {
