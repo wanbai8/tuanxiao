@@ -268,36 +268,57 @@ async function onReparseFinished() {
   await runQuery({ silent: true, sync: false })
 }
 
-function startReparseWatch(total: number) {
+function applyReparseMsg(msg: { total: number; done: number; status: string }) {
+  parseProgress.value = {
+    total: msg.total,
+    done: msg.done,
+    status: msg.status as typeof parseProgress.value.status,
+  }
+  if (msg.status === 'done' || msg.status === 'error') {
+    void onReparseFinished()
+  }
+}
+
+function beginReparseWatch(total: number) {
   finishParseProgress()
   reparseWatchActive = true
   parseProgress.value = { total, done: 0, status: 'running' }
-  closeReparseWs = connectReparseProgress({
-    onProgress: (msg) => {
-      parseProgress.value = {
-        total: msg.total,
-        done: msg.done,
-        status: msg.status,
-      }
-      if (msg.status === 'done' || msg.status === 'error') {
-        void onReparseFinished()
-      }
-    },
-    onFail: () => void pollAfterReparse(),
-  })
+  closeReparseWs = connectReparseProgress({ onProgress: applyReparseMsg })
+  void pollAfterReparse()
 }
 
 async function pollAfterReparse() {
   updateParseProgress()
   for (let i = 0; i < 120; i++) {
-    if (parseProgress.value.status !== 'running') return
-    if (parseProgress.value.done >= parseProgress.value.total) {
+    if (!reparseWatchActive) return
+    const pending = result.value.parse_pending_in_range ?? result.value.parse_pending_count ?? 0
+    if (pending === 0 && parseProgress.value.total > 0) {
+      parseProgress.value = {
+        ...parseProgress.value,
+        done: parseProgress.value.total,
+        status: 'done',
+      }
       await onReparseFinished()
       return
     }
-    await new Promise((r) => setTimeout(r, 3_000))
+    if (parseProgress.value.done >= parseProgress.value.total && parseProgress.value.total > 0) {
+      await onReparseFinished()
+      return
+    }
+    await new Promise((r) => setTimeout(r, 2_000))
+    if (!reparseWatchActive) return
     await runQuery({ silent: true, sync: false })
     updateParseProgress()
+    const pending2 = result.value.parse_pending_in_range ?? result.value.parse_pending_count ?? 0
+    if (pending2 === 0 && parseProgress.value.total > 0) {
+      parseProgress.value = {
+        ...parseProgress.value,
+        done: parseProgress.value.total,
+        status: 'done',
+      }
+      await onReparseFinished()
+      return
+    }
     if (parseProgress.value.done >= parseProgress.value.total) {
       await onReparseFinished()
       return
@@ -339,7 +360,7 @@ function handleReset() {
             duration: 2800,
           })
           await runQuery({ silent: true, sync: false })
-          startReparseWatch(out.messages_queued)
+          beginReparseWatch(out.messages_queued)
         } else {
           finishParseProgress()
           uni.showToast({

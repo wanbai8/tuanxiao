@@ -1,4 +1,5 @@
 import asyncio
+import json
 from datetime import datetime
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -382,7 +383,7 @@ async def reparse_progress_ws(websocket: WebSocket, token: str = Query(...)) -> 
     from shared.config import get_settings
     from shared.db.session import get_session_factory
     from shared.models.user import UserStatus
-    from shared.services.reparse_progress import channel_for_user
+    from shared.services.reparse_progress import channel_for_user, load_snapshot
     from shared.services.trial_service import is_trial_active
 
     db = get_session_factory()()
@@ -398,6 +399,9 @@ async def reparse_progress_ws(websocket: WebSocket, token: str = Query(...)) -> 
         db.close()
 
     await websocket.accept()
+    snap = load_snapshot(user.id)
+    if snap:
+        await websocket.send_text(json.dumps(snap, ensure_ascii=False))
     r = aioredis.from_url(get_settings().redis_url, decode_responses=True)
     pubsub = r.pubsub()
     channel = channel_for_user(user.id)
