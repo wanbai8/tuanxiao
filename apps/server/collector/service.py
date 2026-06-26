@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -15,6 +16,8 @@ from shared.integrations.wechat_media import prewarm_image
 from shared.models.chat import Chat
 from shared.models.message import Message, SyncCursor
 from shared.models.subscription import ChatSubscription
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -109,6 +112,7 @@ class CollectorService:
             self._touch_chat_preview(chat, latest_msg)
         else:
             self._touch_cursor(chat.id, None)
+        self._parse_after_ingest(chat.id, hint=inserted)
         return len(messages), inserted
 
     def _touch_chat_preview(self, chat: Chat, msg: ParsedChatMessage) -> None:
@@ -190,3 +194,19 @@ class CollectorService:
 
     def touch_chat_preview_public(self, chat: Chat, msg: ParsedChatMessage) -> None:
         self._touch_chat_preview(chat, msg)
+
+    def parse_after_ingest_public(self, chat_id: uuid.UUID, *, hint: int = 0) -> None:
+        self._parse_after_ingest(chat_id, hint=hint)
+
+    def _parse_after_ingest(self, chat_id: uuid.UUID, *, hint: int = 0) -> None:
+        from shared.services.ingest_parse_service import parse_after_ingest
+
+        try:
+            parse_after_ingest(
+                self.db,
+                [chat_id],
+                limit=max(hint, 50),
+            )
+        except Exception:
+            log.exception("入库解析失败 chat=%s", chat_id)
+

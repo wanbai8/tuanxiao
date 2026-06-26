@@ -71,6 +71,7 @@ def _ingest_messages(db: Session, chat_name: str, raw_messages: list[Any]) -> in
         svc.touch_cursor_public(chat.id, latest.sent_at.isoformat())
         svc.touch_chat_preview_public(chat, latest)
     db.commit()
+    svc.parse_after_ingest_public(chat.id, hint=max(inserted, len(parsed)))
     return inserted
 
 

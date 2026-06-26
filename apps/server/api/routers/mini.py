@@ -164,7 +164,7 @@ def update_subscription_catalog_auto_sync(
 
 @router.get("/home/summary", response_model=HomeSummaryOut)
 async def home_summary(
-    sync: bool = Query(default=False, description="下拉刷新时同步群消息并解析"),
+    sync: bool = Query(default=False, description="下拉刷新时仅同步群消息（不解析）"),
     db: Session = Depends(get_database),
     user: User = Depends(get_current_leader),
 ) -> HomeSummaryOut:
@@ -185,7 +185,7 @@ async def stats_summary(
     chat_ids: str = Query(default=""),
     from_: str = Query(alias="from"),
     to: str = Query(),
-    sync: bool = Query(default=True, description="查询前是否同步最新消息并解读"),
+    sync: bool = Query(default=True, description="查询前是否同步最新消息（不解析，解析在入库/重置时进行）"),
     only_published_today: bool = Query(default=False, description="仅统计当日开团产品"),
     db: Session = Depends(get_database),
     user: User = Depends(get_current_leader),
@@ -227,7 +227,7 @@ async def stats_orders(
     product: str = Query(default=""),
     order_source: str = Query(default="", description="wechat_group|mini_shop，空=仅群接龙"),
     include_children: bool = Query(default=False, description="含下级帮卖小程序订单"),
-    sync: bool = Query(default=True, description="查询前是否同步最新消息并解读"),
+    sync: bool = Query(default=True, description="查询前是否同步最新消息（不解析，解析在入库/重置时进行）"),
     db: Session = Depends(get_database),
     user: User = Depends(get_current_leader),
 ) -> OrderListResponse:
@@ -270,7 +270,7 @@ async def stats_pending_orders(
     chat_ids: str = Query(default=""),
     from_: str = Query(alias="from"),
     to: str = Query(),
-    sync: bool = Query(default=True, description="查询前是否同步最新消息并解读"),
+    sync: bool = Query(default=True, description="查询前是否同步最新消息（不解析，解析在入库/重置时进行）"),
     db: Session = Depends(get_database),
     user: User = Depends(get_current_leader),
 ) -> OrderListResponse:

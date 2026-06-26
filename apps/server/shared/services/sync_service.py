@@ -1,4 +1,4 @@
-"""查询统计前：判断是否需要拉取新消息，并触发采集 + 解析。"""
+"""查询统计前：拉取新消息（解析仅在入库/重置时触发）。"""
 
 from __future__ import annotations
 
@@ -10,8 +10,6 @@ from datetime import datetime, timezone
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from analyzer.llm import is_llm_enabled
-from analyzer.pipeline import AnalyzerPipeline
 from collector.service import CollectorService
 from shared.models.message import Message, SyncCursor
 from shared.services.member_avatar_service import MemberAvatarService
@@ -22,10 +20,8 @@ log = logging.getLogger("sync")
 # 查询防抖：15 秒内重复点「查询」不重复调 wechat-cli
 COLLECT_MIN_INTERVAL_SEC = 15
 
-# 小程序「查询统计」用的轻量参数（不跑 LLM、少拉消息）
+# 小程序查询前轻量采集（不解析）
 FAST_QUERY_SYNC: dict = {
-    "use_llm": False,
-    "analyze_limit": 15,
     "collect_limit_per_chat": 80,
     "history_timeout": 45,
 }
@@ -53,13 +49,15 @@ class SyncService:
         user_id: uuid.UUID,
         chat_ids: list[uuid.UUID],
         *,
-        use_llm: bool | None = None,
-        analyze_limit: int = 40,
         collect_limit_per_chat: int = 300,
         history_timeout: int = 120,
         run_collect: bool = True,
-        run_analyze: bool = True,
+        # ponytail: 保留参数兼容旧调用，统计查询不再解析
+        use_llm: object = None,
+        analyze_limit: int = 0,
+        run_analyze: bool = False,
     ) -> SyncResult:
+        del use_llm, analyze_limit, run_analyze
         resolved = StatsService(self.db)._resolve_chat_ids(user_id, chat_ids)
         if not resolved:
             return SyncResult(False, True, False, 0, 0, 0, 0, 0, ())
@@ -69,7 +67,6 @@ class SyncService:
         skipped_recent = False
         fetched = inserted = 0
 
-        pending_before = self._pending_count(resolved)
         need_collect = run_collect and self._should_collect(resolved)
 
         if need_collect:
@@ -91,37 +88,15 @@ class SyncService:
             except Exception:
                 log.exception("头像缓存同步失败 chats=%s", len(resolved))
 
-        llm_on = use_llm if use_llm is not None else is_llm_enabled(self.db)
-        ran_analyze = False
-        parsed = order_lines = 0
-
-        pending_after_collect = self._pending_count(resolved)
-        if run_analyze and (pending_after_collect > 0 or inserted > 0):
-            ran_analyze = True
-            # ponytail: 积压时单次多消化，避免用户反复点查询数字阶梯上涨
-            effective_limit = analyze_limit
-            if pending_after_collect > analyze_limit:
-                effective_limit = min(pending_after_collect, 500)
-            pipe = AnalyzerPipeline(
-                self.db,
-                use_llm_fallback=llm_on,
-                requeue_recent_on_run=llm_on,
-            )
-            analyze_result = pipe.process_pending(limit=effective_limit, chat_ids=resolved)
-            parsed = analyze_result.parsed
-            order_lines = analyze_result.order_lines
-            if analyze_result.failed:
-                errors.append(f"解析失败 {analyze_result.failed} 条")
-
         remaining = self._pending_count(resolved)
         return SyncResult(
             ran_collect=ran_collect,
             skipped_recent=skipped_recent and not ran_collect,
-            ran_analyze=ran_analyze,
+            ran_analyze=False,
             messages_fetched=fetched,
             messages_inserted=inserted,
-            parsed=parsed,
-            order_lines=order_lines,
+            parsed=0,
+            order_lines=0,
             pending_remaining=remaining,
             errors=tuple(errors),
         )
@@ -167,7 +142,7 @@ def sync_before_query_in_thread(
 
 
 async def background_collect_for_query(user_id: uuid.UUID, chat_ids: list[uuid.UUID]) -> None:
-    """后台拉微信（预留；统计查询已改回同步轻量采集）。"""
+    """后台拉微信（仅采集，不解析）。"""
     import asyncio
 
     try:
