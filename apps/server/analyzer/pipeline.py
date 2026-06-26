@@ -480,12 +480,19 @@ class AnalyzerPipeline:
         return result
 
     def _prefer_rules_drafts(self, msg: Message, buyer: str, llm_drafts: list) -> list:
-        """LLM 常把空格多品合并；规则能拆全时以规则为准。"""
+        """LLM 常漏拆逗号/空格多品；规则能拆全时以规则为准。"""
         rules = parse_order_text(msg.content, buyer)
         hints = count_qty_unit_spans(msg.content)
-        if hints >= 2 and len(rules) >= hints and len(rules) > len(llm_drafts):
-            log.info("LLM 漏拆 msg=%s llm=%s rules=%s，采用规则结果", msg.id, len(llm_drafts), len(rules))
-            return self._enrich_drafts(msg, rules)
+        if hints >= 2 and len(rules) >= hints and len(rules) >= len(llm_drafts):
+            if len(rules) > len(llm_drafts) or len(llm_drafts) < hints:
+                log.info(
+                    "LLM 漏拆 msg=%s llm=%s rules=%s hints=%s，采用规则结果",
+                    msg.id,
+                    len(llm_drafts),
+                    len(rules),
+                    hints,
+                )
+                return self._enrich_drafts(msg, rules)
         return llm_drafts
 
     def _process_with_llm(self, msg: Message) -> tuple[int, int, set[uuid.UUID], str]:

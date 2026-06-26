@@ -35,48 +35,46 @@
     </view>
 
     <view v-else class="list">
-      <view v-for="item in orders" :key="item.id" class="item card">
-        <!-- 头像昵称 | 时间 -->
+      <view v-for="group in groupedOrders" :key="group.message_id" class="item card">
         <view class="item-head">
           <view class="buyer-line">
             <image
-              v-if="avatarUrl(item)"
+              v-if="avatarUrl(group.lines[0])"
               class="avatar"
-              :src="avatarUrl(item)"
+              :src="avatarUrl(group.lines[0])"
               mode="aspectFill"
             />
             <view v-else class="avatar avatar--ph" />
             <view class="buyer-meta">
-              <text class="buyer-name">{{ item.buyer_nickname }}</text>
-              <text class="chat-name">{{ item.chat_name }}</text>
+              <text class="buyer-name">{{ group.buyer_nickname }}</text>
+              <text class="chat-name">{{ group.chat_name }}</text>
             </view>
           </view>
-          <text class="time">{{ formatTime(item.message_at) }}</text>
+          <text class="time">{{ formatTime(group.message_at) }}</text>
         </view>
 
-        <!-- 聊天原文 -->
         <view class="quote-box">
-          <text class="quote">{{ item.raw_text || '（无原文）' }}</text>
+          <text class="quote">{{ group.raw_text || '（无原文）' }}</text>
         </view>
 
-        <!-- 产品 | 数量 | 可信度 -->
-        <view class="info-row">
-          <text class="info-product">{{ formatOrderProductName(item.product_name, item.spec) }}</text>
-          <text class="info-qty">{{ formatQuantity(item.quantity, item.unit) }}</text>
-          <text class="info-conf">{{ confidencePercent(item) }}%</text>
-        </view>
+        <view v-for="line in group.lines" :key="line.id" class="line-block">
+          <view class="info-row">
+            <text class="info-product">{{ formatOrderProductName(line.product_name, line.spec) }}</text>
+            <text class="info-qty">{{ formatQuantity(line.quantity, line.unit) }}</text>
+            <text class="info-conf">{{ confidencePercent(line) }}%</text>
+          </view>
 
-        <!-- 操作 -->
-        <view class="actions">
-          <button
-            class="btn-approve"
-            :loading="approvingId === item.id"
-            @tap="confirmApprove(item)"
-          >
-            确认无误
-          </button>
-          <button class="btn-secondary" @tap="openEdit(item)">编辑</button>
-          <button class="btn-danger" @tap="confirmDelete(item)">删除</button>
+          <view class="actions">
+            <button
+              class="btn-approve"
+              :loading="approvingId === line.id"
+              @tap="confirmApprove(line)"
+            >
+              确认无误
+            </button>
+            <button class="btn-secondary" @tap="openEdit(line)">编辑</button>
+            <button class="btn-danger" @tap="confirmDelete(line)">删除</button>
+          </view>
         </view>
       </view>
     </view>
@@ -104,6 +102,36 @@ const total = ref(0)
 const selectedChatIds = ref<string[]>([])
 const chatChips = ref<{ id: string; label: string }[]>([])
 const approvingId = ref('')
+
+type PendingGroup = {
+  message_id: string
+  buyer_nickname: string
+  chat_name: string
+  message_at: string
+  raw_text: string
+  lines: OrderLine[]
+}
+
+const groupedOrders = computed((): PendingGroup[] => {
+  const order: string[] = []
+  const map = new Map<string, PendingGroup>()
+  for (const item of orders.value) {
+    const key = item.message_id || item.id
+    if (!map.has(key)) {
+      map.set(key, {
+        message_id: key,
+        buyer_nickname: item.buyer_nickname,
+        chat_name: item.chat_name || '',
+        message_at: item.message_at,
+        raw_text: item.raw_text || '',
+        lines: [],
+      })
+      order.push(key)
+    }
+    map.get(key)!.lines.push(item)
+  }
+  return order.map((k) => map.get(k)!)
+})
 
 const allChatsSelected = computed(() => {
   const all = chatChips.value.map((c) => c.id)
@@ -398,14 +426,23 @@ function confirmDelete(item: OrderLine) {
   word-break: break-all;
 }
 
-.info-row {
+.line-block {
   margin-top: 16rpx;
+  padding-top: 8rpx;
+  border-top: 1rpx solid $color-border;
+
+  &:first-of-type {
+    margin-top: 20rpx;
+    padding-top: 0;
+    border-top: none;
+  }
+}
+
+.info-row {
   display: flex;
   align-items: center;
   gap: 12rpx;
-  padding: 16rpx 0;
-  border-top: 1rpx solid $color-border;
-  border-bottom: 1rpx solid $color-border;
+  padding: 12rpx 0;
 }
 
 .info-product {

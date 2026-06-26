@@ -84,3 +84,23 @@ def test_parse_space_separated_multi_item():
     assert by_name["木瓜炖奶"].quantity == 1
     assert by_name["木瓜炖奶"].unit == "瓶"
     assert not is_rules_incomplete(raw, drafts)
+
+
+def test_parse_comma_mixed_meizi_fengli():
+    raw = "梅子小排1份，凤梨2个"
+    drafts = parse_order_text(raw, "子自知")
+    assert len(drafts) == 2
+    by_name = {d.product_name: d for d in drafts}
+    assert by_name["梅子小排"].quantity == 1
+    assert by_name["梅子小排"].unit == "份"
+    assert by_name["凤梨"].quantity == 2
+    assert by_name["凤梨"].unit == "个"
+    assert not is_rules_incomplete(raw, drafts)
+
+
+def test_normalize_l_typo_before_unit():
+    assert normalize_units("老醬鱼l份") == "老醬鱼1份"
+    raw = "梅子小排1份  老醬鱼l份"
+    drafts = parse_order_text(raw, "x")
+    assert len(drafts) == 2
+    assert {d.product_name for d in drafts} == {"梅子小排", "老醬鱼"}

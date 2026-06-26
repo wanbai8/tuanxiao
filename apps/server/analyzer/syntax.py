@@ -14,7 +14,10 @@ _LATIN_KG = re.compile(r"(?i)(\d+(?:\.\d+)?)\s*kg\b")
 
 def normalize_units(text: str) -> str:
     """将英文 kg 规范为公斤，避免 looks_like_order 真但 parse 空。"""
-    return _LATIN_KG.sub(r"\1公斤", text.strip())
+    t = _LATIN_KG.sub(r"\1公斤", text.strip())
+    # ponytail: 群聊 OCR/手写常把 1 打成字母 l（老醬鱼l份）
+    t = re.sub(r"(?i)l(?=[份个盒袋瓶斤])", "1", t)
+    return t
 
 
 _QTY_UNIT_SPAN = re.compile(rf"(?:{QTY})(?:{UNITS})")
