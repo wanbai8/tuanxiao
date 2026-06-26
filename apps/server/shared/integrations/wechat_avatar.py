@@ -9,6 +9,7 @@ import re
 import httpx
 
 from shared.integrations.wechat_cli_core import WechatCliError, run_cli_data
+from shared.integrations.wechat_kit_client import WechatKitError, get_wechat_kit_client
 
 log = logging.getLogger(__name__)
 
@@ -103,6 +104,31 @@ def fetch_small_head_jpeg(wxid: str) -> bytes | None:
     wxid = normalize_wxid(wxid)
     if not is_valid_wxid(wxid):
         return None
+    client = get_wechat_kit_client()
+    if client is not None:
+        try:
+            payload = client.contact_avatars([wxid])
+            for item in payload.get("avatars") or []:
+                if not isinstance(item, dict) or item.get("wxid") != wxid:
+                    continue
+                if not item.get("found"):
+                    break
+                b64 = item.get("data_base64")
+                if isinstance(b64, str) and b64:
+                    try:
+                        blob = binascii.a2b_base64(b64)
+                        if len(blob) >= 4 and blob[:2] == b"\xff\xd8":
+                            return blob
+                    except (binascii.Error, ValueError):
+                        pass
+                url = item.get("url")
+                if isinstance(url, str) and url.startswith("http"):
+                    blob = _download_jpeg(url)
+                    if blob:
+                        return blob
+        except WechatKitError as exc:
+            if exc.status_code not in (404, 405):
+                log.debug("wechat-kit avatar failed wxid=%s err=%s", wxid, exc)
     blob = _fetch_head_image_blob(wxid)
     if blob:
         return blob

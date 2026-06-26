@@ -179,3 +179,14 @@ class CollectorService:
             if cursor_value:
                 row.cursor_value = cursor_value
             row.last_synced_at = now
+
+    def store_messages_public(
+        self, chat_id: uuid.UUID, chat_name: str, messages: list[ParsedChatMessage]
+    ) -> int:
+        return self._store_messages(chat_id, chat_name, messages)
+
+    def touch_cursor_public(self, chat_id: uuid.UUID, cursor_value: str | None) -> None:
+        self._touch_cursor(chat_id, cursor_value)
+
+    def touch_chat_preview_public(self, chat: Chat, msg: ParsedChatMessage) -> None:
+        self._touch_chat_preview(chat, msg)

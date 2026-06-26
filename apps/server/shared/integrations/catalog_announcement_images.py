@@ -14,7 +14,8 @@ from sqlalchemy.orm import Session
 
 from shared.integrations.catalog_announcement import ANNOUNCE_RE, SENDER_MARKERS, pick_cover_image
 from shared.integrations.qiniu_storage import load_qiniu_config, upload_local_file
-from shared.integrations.wechat_cli_core import WechatCliError, run_cli_data
+from shared.integrations.wechat_cli_core import WechatCliError
+from shared.integrations.wechat_history import fetch_timeline_raw
 from shared.integrations.wechat_media import is_acceptable_image, resolve_image_path
 from shared.models.chat import Chat
 from shared.models.message import Message
@@ -133,7 +134,7 @@ def _parse_timeline_time(raw: dict) -> datetime | None:
 
 
 def _load_timeline(chat_name: str, limit: int = 500) -> list[_TimelineItem]:
-    data = run_cli_data(["timeline", chat_name, "--limit", str(limit)], timeout=120)
+    data = fetch_timeline_raw(chat_name, limit=limit)
     rows = data if isinstance(data, list) else data.get("messages") or data.get("items") or []
     items: list[_TimelineItem] = []
     for raw in rows:

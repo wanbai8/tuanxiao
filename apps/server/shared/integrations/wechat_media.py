@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -11,6 +12,7 @@ import tempfile
 from pathlib import Path
 
 from shared.integrations.wechat_cli_core import WechatCliError, run_cli_json
+from shared.integrations.wechat_kit_client import WechatKitError, get_wechat_kit_client
 
 V2_MAGIC_FULL = b"\x07\x08V2\x08\x07"
 _WXCLI_CONFIG = Path.home() / ".config/wxcli/config.json"
@@ -284,6 +286,20 @@ def prewarm_image(chat_name: str, local_id: int) -> bool:
 
 def resolve_image_path(chat_name: str, local_id: int) -> str | None:
     """返回可读图片路径：优先原图，其次最大已解码文件。"""
+    client = get_wechat_kit_client()
+    if client is not None:
+        try:
+            payload = client.media(chat_name, local_id)
+            if payload.get("acceptable") and payload.get("data_base64"):
+                md5 = str(payload.get("md5") or local_id)
+                out = _cache_jpeg_path(md5)
+                out.write_bytes(base64.b64decode(payload["data_base64"]))
+                if is_acceptable_image(str(out)):
+                    return str(out)
+        except WechatKitError as exc:
+            if exc.status_code not in (404, 405):
+                pass
+
     try:
         payload = run_cli_json(
             ["media", chat_name, "--local-id", str(local_id), "--include-debug=true"],

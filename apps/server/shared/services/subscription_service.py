@@ -77,6 +77,9 @@ class SubscriptionService:
                 sub.backfill_days = backfill_days
             created.append(sub)
         self.db.commit()
+        from shared.services.wechat_kit_subscription_sync import sync_message_subscriptions
+
+        sync_message_subscriptions(self.db)
         return created
 
     def cancel(self, user_id: uuid.UUID, chat_id: uuid.UUID) -> None:
@@ -97,6 +100,9 @@ class SubscriptionService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="订阅不存在")
         sub.enabled = False
         self.db.commit()
+        from shared.services.wechat_kit_subscription_sync import sync_message_subscriptions
+
+        sync_message_subscriptions(self.db)
 
     def update_short_name(self, user_id: uuid.UUID, chat_id: uuid.UUID, short_name: str) -> ChatSubscription:
         sub = self.db.execute(

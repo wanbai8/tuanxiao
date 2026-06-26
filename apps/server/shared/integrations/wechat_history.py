@@ -9,6 +9,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from shared.integrations.wechat_cli_core import WechatCliError, run_cli_data
+from shared.integrations.wechat_kit_client import WechatKitError, get_wechat_kit_client
 
 _CN_TZ = ZoneInfo("Asia/Shanghai")
 _VOICE_PLACEHOLDERS = frozenset({"[语音]", "[voice]", "[Voice]"})
@@ -24,6 +25,23 @@ class ParsedChatMessage:
     msg_type: str
 
 
+def fetch_timeline_raw(
+    chat_name: str,
+    *,
+    limit: int = 200,
+    timeout: int = 120,
+) -> Any:
+    """拉取 timeline 原始载荷（CLI 或 WechatKit HTTP）。"""
+    client = get_wechat_kit_client()
+    if client is not None:
+        try:
+            return client.timeline(chat_name, limit=limit)
+        except WechatKitError as exc:
+            raise WechatCliError(str(exc)) from exc
+    args = ["timeline", chat_name, "--limit", str(limit)]
+    return run_cli_data(args, timeout=timeout)
+
+
 def fetch_history(
     chat_name: str,
     *,
@@ -33,8 +51,7 @@ def fetch_history(
     timeout: int = 120,
 ) -> list[ParsedChatMessage]:
     del end_time  # timeline 按 limit 拉取后在 Python 侧过滤
-    args = ["timeline", chat_name, "--limit", str(limit)]
-    data = run_cli_data(args, timeout=timeout)
+    data = fetch_timeline_raw(chat_name, limit=limit, timeout=timeout)
     parsed = parse_timeline_payload(data)
     if start_time:
         since = _parse_start_boundary(start_time)

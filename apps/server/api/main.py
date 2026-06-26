@@ -4,7 +4,7 @@ import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from api.routers import auth, catalog, health, member_avatars, mini, uploads
+from api.routers import auth, catalog, health, member_avatars, mini, uploads, wechat_kit_hooks
 from api.routers import agent_chat
 from api.routers.admin import (
     analyze as admin_analyze,
@@ -55,6 +55,7 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(health.router)
+    app.include_router(wechat_kit_hooks.router, prefix="/api/v1")
     app.include_router(auth.router, prefix="/api/v1")
     app.include_router(mini.router, prefix="/api/v1")
     app.include_router(member_avatars.router, prefix="/api/v1")

@@ -28,6 +28,15 @@ class Settings(BaseSettings):
     # Cursor Agent SDK（解析用，勿提交到 git）
     cursor_api_key: str = ""
 
+    # WechatKit HTTP 桥（Mac :8765，见 docs/WECHAT_KIT_GAP_APIS.md）
+    wechat_kit_base_url: str = ""
+    wechat_kit_api_secret: str = ""
+    wechat_kit_api_key_id: str = ""
+    wechat_kit_webhook_secret: str = ""
+    wechat_kit_callback_url: str = ""
+    wechat_kit_force_send: bool = True
+    wechat_kit_timeout_sec: int = 120
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
