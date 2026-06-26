@@ -98,6 +98,28 @@ def test_parse_comma_mixed_meizi_fengli():
     assert not is_rules_incomplete(raw, drafts)
 
 
+def test_parse_dunhao_separated_multi_item():
+    """馒头一份、虾肉馄饨一盒 — 顿号各段自带数量，不能整段只匹配末尾一盒。"""
+    raw = "馒头一份、虾肉馄饨一盒"
+    drafts = parse_order_text(raw, "心琴")
+    assert len(drafts) == 2
+    by_name = {d.product_name: d for d in drafts}
+    assert by_name["馒头"].quantity == 1
+    assert by_name["馒头"].unit == "份"
+    assert by_name["虾肉馄饨"].quantity == 1
+    assert by_name["虾肉馄饨"].unit == "盒"
+    assert not is_rules_incomplete(raw, drafts)
+    assert not any(d.needs_review for d in drafts)
+
+
+def test_parse_dunhao_ge_shared_qty_unchanged():
+    """包子①、⑦各一份 — 含「各」仍走分摊，不按顿号硬拆。"""
+    raw = "包子①、⑦各一份"
+    drafts = parse_order_text(raw, "x")
+    assert len(drafts) == 2
+    assert {d.product_name for d in drafts} == {"包子①", "包子⑦"}
+
+
 def test_normalize_l_typo_before_unit():
     assert normalize_units("老醬鱼l份") == "老醬鱼1份"
     raw = "梅子小排1份  老醬鱼l份"

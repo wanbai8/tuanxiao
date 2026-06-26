@@ -117,7 +117,27 @@ def _parse_segment(seg: str, buyer: str) -> list[RuleOrderDraft]:
     if space_drafts:
         return space_drafts
 
+    dunhao_drafts = _try_dunhao_split(seg, buyer)
+    if dunhao_drafts:
+        return dunhao_drafts
+
     return _parse_segment_flat(seg, buyer)
+
+
+def _try_dunhao_split(seg: str, buyer: str) -> list[RuleOrderDraft] | None:
+    """馒头一份、虾肉馄饨一盒 — 顿号多品且各段自带数量（见 ORDER_SYNTAX §1.6）。"""
+    if "、" not in seg or "各" in seg:
+        return None
+    parts = [p.strip() for p in seg.split("、") if p.strip()]
+    if len(parts) < 2:
+        return None
+    all_drafts: list[RuleOrderDraft] = []
+    for part in parts:
+        chunk = _parse_segment_flat(part, buyer)
+        if not chunk:
+            return None
+        all_drafts.extend(chunk)
+    return all_drafts if len(all_drafts) >= 2 else None
 
 
 def _try_space_split(seg: str, buyer: str) -> list[RuleOrderDraft] | None:
