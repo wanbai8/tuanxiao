@@ -375,12 +375,8 @@ class StatsService:
             display = cat.canonical_name
             cover = (cat.cover_image or "").strip()
             vid_key = str(resolved_vid or line.catalog_variant_id or (variant.id if variant else ""))
-            if vid_key:
-                group_key = ("c", str(cid), f"v:{vid_key}", unit, chat_key)
-            elif spec:
-                group_key = ("c", str(cid), spec, unit, chat_key)
-            else:
-                group_key = ("c", str(cid), "", unit, chat_key)
+            spec_key = f"v:{vid_key}" if vid_key else (spec or "")
+            group_key = ("c", str(cid), spec_key, chat_key)
         else:
             group_key = ("n", display, spec, unit, chat_key)
         return group_key, display, spec, unit, qty, cover
@@ -425,12 +421,8 @@ class StatsService:
             if not cover:
                 cover = (cat.cover_image or "").strip()
             vid_key = str(resolved_vid or "")
-            if vid_key:
-                group_key = ("c", str(cid), f"v:{vid_key}", unit, chat_key)
-            elif spec:
-                group_key = ("c", str(cid), spec, unit, chat_key)
-            else:
-                group_key = ("c", str(cid), "", unit, chat_key)
+            spec_key = f"v:{vid_key}" if vid_key else (spec or "")
+            group_key = ("c", str(cid), spec_key, chat_key)
         else:
             group_key = ("n", display, spec, unit, chat_key)
         return group_key, display, spec, unit, qty, cover

@@ -6,7 +6,7 @@ import re
 
 _WEIGHT_UNITS = frozenset({"斤", "公斤", "千克", "kg", "克", "两"})
 # 接龙计数单位互通（1:1，入库/统计按产品库单位归一）
-COUNT_UNITS = frozenset({"份", "个", "盒"})
+COUNT_UNITS = frozenset({"份", "个", "盒", "袋", "瓶", "只", "把", "提", "件", "板"})
 _HALF_UNIT_RE = re.compile(r"^半(.+)$")
 
 
@@ -46,14 +46,18 @@ def count_units_compatible(order_unit: str, catalog_unit: str) -> bool:
     return ou in COUNT_UNITS and cu in COUNT_UNITS
 
 
+def is_fen_generic_unit(unit: str) -> bool:
+    return normalize_unit(unit) == "份"
+
+
 def coerce_to_catalog_unit(qty: float, order_unit: str, catalog_unit: str) -> tuple[float, str]:
-    """个/份/盒 按 1:1 换算为产品库登记单位；一份口语计数优先跟产品库单位。"""
+    """离散计数单位 1:1 换算为产品库登记单位；「份」口语跟产品库单位。"""
     qty, ou = normalize_qty_unit(qty, order_unit)
     cu = normalize_unit(catalog_unit or ou)
     if ou == cu:
         return qty, ou
-    if is_one_fen_order(qty, ou) and cu:
-        return 1.0, cu
+    if is_fen_generic_unit(ou) and cu in COUNT_UNITS:
+        return qty, cu
     if count_units_compatible(ou, cu):
         return qty, cu
     return qty, ou
@@ -98,6 +102,8 @@ assert store_quantity(0.5, "公斤")[0] == 0.5
 assert coerce_to_catalog_unit(2, "个", "份") == (2, "份")
 assert coerce_to_catalog_unit(1, "盒", "个") == (1, "个")
 assert coerce_to_catalog_unit(1, "份", "袋") == (1, "袋")
+assert coerce_to_catalog_unit(2, "份", "瓶") == (2, "瓶")
+assert coerce_to_catalog_unit(4, "瓶", "份") == (4, "份")
 assert is_one_fen_order(1, "份")
 assert not is_one_fen_order(2, "份")
 assert bucket_count_unit("盒") == "份"

@@ -9,7 +9,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from analyzer.quantity import COUNT_UNITS, is_one_fen_order, normalize_unit
+from analyzer.quantity import COUNT_UNITS, is_fen_generic_unit, normalize_unit
 from analyzer.text_clean import match_name_candidates, split_leading_marker
 from analyzer.trust import REVIEW_AUTO_OK, REVIEW_PENDING
 from shared.integrations.catalog_variants import normalize_marker, split_base_and_marker
@@ -68,7 +68,7 @@ def assess_catalog_match(
         reasons.append("fuzzy_name")
     unit_ok = units_compatible(order_unit, matched.unit)
     if not unit_ok and not (
-        order_qty is not None and is_one_fen_order(order_qty, order_unit)
+        is_fen_generic_unit(order_unit) and normalize_unit(matched.unit) in COUNT_UNITS
     ):
         reasons.append("unit_mismatch")
     if reasons:
@@ -528,5 +528,6 @@ def apply_match_to_draft(db: Session, user_id: uuid.UUID, raw_name: str) -> Prod
 assert units_compatible("斤", "公斤")
 assert units_compatible("份", "盒")
 assert units_compatible("个", "份")
+assert units_compatible("份", "袋")
+assert units_compatible("份", "瓶")
 assert not units_compatible("份", "斤")
-assert not units_compatible("份", "袋")

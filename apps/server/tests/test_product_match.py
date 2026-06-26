@@ -18,8 +18,10 @@ def test_units_compatible_weight():
     assert units_compatible("公斤", "千克")
     assert units_compatible("份", "个")
     assert units_compatible("个", "盒")
+    assert units_compatible("份", "瓶")
+    assert units_compatible("份", "袋")
     assert units_compatible("份", "份")
-    assert not units_compatible("份", "袋")
+    assert not units_compatible("份", "斤")
 
 
 def test_assess_unknown_product():
@@ -66,8 +68,7 @@ def test_assess_one_fen_skips_unit_mismatch_for_catalog_unit():
     assert out.matched is not None
 
     out2 = assess_catalog_match(db, uuid.uuid4(), "虾肉馄饨", "份", order_qty=2)
-    assert out2.needs_review
-    assert out2.reason and "unit_mismatch" in out2.reason
+    assert not out2.needs_review
 
 
 def test_assess_unit_mismatch_weight_only():
