@@ -72,6 +72,8 @@ bash scripts/wechat-cli-smoke.sh
 export WECHAT_CLI_BIN=~/.local/bin/wechat-cli
 ```
 
+群发依赖同级目录 **[wechat-kit](../../wechat-kit)**（`pip install -e` 已写入 `pyproject.toml`；CLI 安装见 `wechat-kit/scripts/install.sh`）。
+
 ```bash
 # 项目根目录 — 采集 + 解析一轮
 npm run pipeline:once

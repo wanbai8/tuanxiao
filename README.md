@@ -34,7 +34,7 @@ apps/server/   # 后端 api + collector + analyzer
 - 按 **群名 + 时间** 查统计表、订单明细
 - **删除明细** → 重新生成统计表
 - **导出** Excel / CSV
-- **多选群批量群发**（wechat-mcp）
+- **多选群批量群发**（wechat-kit / wechat-ops）
 - API 本机 Docker + **内网穿透**（Cloudflare Tunnel）
 
 ## 技术栈
@@ -42,7 +42,7 @@ apps/server/   # 后端 api + collector + analyzer
 | 组件 | 技术 |
 |------|------|
 | 采集 | wechat-cli |
-| 群发 | wechat-mcp |
+| 群发 | wechat-kit（wechat-ops） |
 | LLM | Ollama（qwen2.5） |
 | 后端 | Python 3.12 + FastAPI + Redis |
 | 数据库 | PostgreSQL |
