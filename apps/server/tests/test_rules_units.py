@@ -111,6 +111,16 @@ def test_parse_dunhao_separated_multi_item():
     assert not is_rules_incomplete(raw, drafts)
 
 
+def test_parse_milk_bottle_auto_ok():
+    drafts = parse_order_text("牛奶一瓶", "君洋")
+    assert len(drafts) == 1
+    assert drafts[0].product_name == "牛奶"
+    assert drafts[0].quantity == 1
+    assert drafts[0].unit == "瓶"
+    assert not drafts[0].needs_review
+    assert drafts[0].confidence >= 0.85
+
+
 def test_parse_dunhao_ge_shared_qty_unchanged():
     """包子①、⑦各一份 — 含「各」仍走分摊，不按顿号硬拆。"""
     raw = "包子①、⑦各一份"

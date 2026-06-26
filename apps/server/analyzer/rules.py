@@ -6,6 +6,7 @@ import re
 from dataclasses import dataclass
 
 from analyzer.syntax import ANNOUNCEMENT, CN_NUM, ORDER_HINT, PRICE_NOISE, QTY, SKIP_PREFIXES, UNITS, count_qty_unit_spans, normalize_units
+from analyzer.quantity import COUNT_UNITS
 from analyzer.text_clean import normalize_product_name_for_match, strip_at_mentions
 from analyzer.cancel import is_cancel_message
 
@@ -215,7 +216,7 @@ def _parse_segment_flat(seg: str, buyer: str) -> list[RuleOrderDraft]:
         qty = _parse_qty(m.group("qty_raw") or "")
         unit = _normalize_unit(m.group("unit"))
         if product and qty and unit:
-            conf = 0.88 if unit in ("份", "斤", "个") else 0.75
+            conf = 0.88 if unit in COUNT_UNITS or unit in ("斤", "公斤") else 0.75
             return [_draft(buyer, product, qty, unit, conf, conf < 0.8)]
         # 仅「两公斤」无量词商品名 → 不产行，交给上下文/LLM
         if not product and qty and unit:

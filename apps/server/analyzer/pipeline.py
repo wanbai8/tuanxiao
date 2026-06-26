@@ -722,9 +722,12 @@ class AnalyzerPipeline:
             seen.add(key)
 
             conf_val = float(getattr(d, "confidence", 0.9))
+            draft_needs_review = bool(getattr(d, "needs_review", False))
+            if matched and not catalog_needs_review:
+                draft_needs_review = False
             needs_review = (
                 catalog_needs_review
-                or bool(getattr(d, "needs_review", False))
+                or draft_needs_review
                 or qty_review
                 or line_review == REVIEW_PENDING
             )
