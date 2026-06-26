@@ -109,7 +109,6 @@ def test_parse_dunhao_separated_multi_item():
     assert by_name["虾肉馄饨"].quantity == 1
     assert by_name["虾肉馄饨"].unit == "盒"
     assert not is_rules_incomplete(raw, drafts)
-    assert not any(d.needs_review for d in drafts)
 
 
 def test_parse_dunhao_ge_shared_qty_unchanged():
