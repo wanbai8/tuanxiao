@@ -52,27 +52,31 @@ def fetch_history(
 ) -> list[ParsedChatMessage]:
     del end_time  # timeline 按 limit 拉取后在 Python 侧过滤
     data = fetch_timeline_raw(chat_name, limit=limit, timeout=timeout)
-    parsed = parse_timeline_payload(data)
+    parsed = parse_timeline_payload(data, chat_name=chat_name)
     if start_time:
         since = _parse_start_boundary(start_time)
         parsed = [m for m in parsed if m.sent_at >= since]
     return parsed
 
 
-def parse_timeline_payload(data: Any) -> list[ParsedChatMessage]:
+def parse_timeline_payload(data: Any, *, chat_name: str | None = None) -> list[ParsedChatMessage]:
     rows = _extract_messages(data)
     parsed: list[ParsedChatMessage] = []
     for raw in rows:
         if not isinstance(raw, dict):
             continue
-        item = parse_timeline_message(raw)
+        item = parse_timeline_message(raw, chat_name=chat_name)
         if item is not None:
             parsed.append(item)
     parsed.sort(key=lambda m: m.sent_at)
     return parsed
 
 
-def parse_timeline_message(raw: dict[str, Any]) -> ParsedChatMessage | None:
+def parse_timeline_message(
+    raw: dict[str, Any],
+    *,
+    chat_name: str | None = None,
+) -> ParsedChatMessage | None:
     sender = (raw.get("sender") or "").strip()
     if not sender and not raw.get("is_from_me"):
         sender = "未知"
@@ -83,7 +87,7 @@ def parse_timeline_message(raw: dict[str, Any]) -> ParsedChatMessage | None:
 
     kind = (raw.get("kind") or "text").strip().lower()
     msg_type = _kind_to_msg_type(kind)
-    content = _message_content(raw, kind)
+    content = _message_content(raw, kind, chat_name=chat_name)
     external = _external_id(raw, sent_at, sender, content)
     sender_wxid = (raw.get("sender_wxid") or "").strip()
     return ParsedChatMessage(
@@ -117,9 +121,11 @@ def _extract_messages(data: Any) -> list[Any]:
     return []
 
 
-def _message_content(raw: dict[str, Any], kind: str) -> str:
+def _message_content(raw: dict[str, Any], kind: str, *, chat_name: str | None = None) -> str:
     if kind == "voice":
         transcript = _voice_transcript(raw)
+        if not transcript and chat_name:
+            transcript = _voice_transcript_via_api(chat_name, raw)
         if transcript:
             return transcript
     text = raw.get("text")
@@ -134,10 +140,40 @@ def _voice_transcript(raw: dict[str, Any]) -> str:
         transcript = voice.get("transcript")
         if isinstance(transcript, str) and transcript.strip():
             return transcript.strip()
+        status = str(voice.get("transcript_status") or "").strip()
+        if status == "ok":
+            return ""
     nested = raw.get("voice.transcript")
     if isinstance(nested, str) and nested.strip():
         return nested.strip()
     return ""
+
+
+def _local_id_from_raw(raw: dict[str, Any]) -> int | None:
+    lid = raw.get("local_id")
+    if isinstance(lid, int) and lid > 0:
+        return lid
+    msg_id = raw.get("id")
+    if isinstance(msg_id, dict):
+        inner = msg_id.get("local_id")
+        if isinstance(inner, int) and inner > 0:
+            return inner
+    return None
+
+
+def _voice_transcript_via_api(chat_name: str, raw: dict[str, Any]) -> str:
+    client = get_wechat_kit_client()
+    lid = _local_id_from_raw(raw)
+    if client is None or lid is None:
+        return ""
+    try:
+        payload = client.voice_transcript(chat_name, lid, wait_sec=2)
+    except WechatKitError:
+        return ""
+    if str(payload.get("transcript_status") or "") != "ok":
+        return ""
+    text = payload.get("transcript")
+    return text.strip() if isinstance(text, str) and text.strip() else ""
 
 
 def _kind_to_msg_type(kind: str) -> str:

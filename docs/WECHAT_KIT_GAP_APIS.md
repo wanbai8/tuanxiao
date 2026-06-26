@@ -1,6 +1,6 @@
-# WechatKit 待开发接口说明（团效对接）
+# WechatKit 缺口 API 说明（团效对接）
 
-本文档面向 **wechat-kit** 系统开发，描述团效助手（tuanxiao）仍依赖本机 `wechat-cli` 的三类能力，以及建议的 HTTP API 形态。现有实现见团效仓库：
+本文档描述团效助手（tuanxiao）曾依赖本机 `wechat-cli` 的三类能力及对应 HTTP API。**上述接口已在 wechat-kit 实现**；团效在配置 `WECHAT_KIT_*` 后优先走 HTTP，失败时回退 CLI。
 
 | 能力 | 团效现状 | 文件 |
 |------|----------|------|
@@ -105,7 +105,7 @@ def batch_contact_avatars(wxids: list[str], *, fmt: str = "jpeg") -> dict:
 from shared.integrations.wechat_kit_client import WechatKitClient, get_wechat_kit_client
 
 client = get_wechat_kit_client()
-payload = client.contact_avatars(["wxid_a", "wxid_b"])  # 接口就绪后启用
+payload = client.contact_avatars(["wxid_a", "wxid_b"])
 for item in payload["avatars"]:
     if item["found"] and item.get("data_base64"):
         jpeg = base64.b64decode(item["data_base64"])
@@ -298,10 +298,15 @@ Content-Type: application/json
 
 | 接口 | 状态 |
 |------|------|
-| sessions / timeline / tail / message/send / subscriptions | ✅ 团效已接 HTTP（见 `wechat_kit_client.py`） |
-| Webhook `POST /api/v1/hooks/wechat-kit` | ✅ 团效入站 |
-| contacts/avatars | ⏳ 待 wechat-kit 实现；团效暂留 CLI |
-| media | ⏳ 待 wechat-kit 实现；团效暂留 CLI |
-| voice.transcript 字段 | ⏳ 待 timeline 载荷确认；团效解析已支持 |
+| sessions / timeline / tail / message/send / subscriptions | ✅ 已实现 |
+| Webhook 入站（团效 `POST /api/v1/hooks/wechat-kit`） | ✅ 团效侧 |
+| `GET /api/v1/wechat/contacts/avatars` | ✅ 已实现 |
+| `GET /api/v1/wechat/media` | ✅ 已实现 |
+| `voice` 字段（timeline/tail/Webhook） | ✅ 透传 wechat-cli |
+| `POST /api/v1/wechat/voice/transcript` | ✅ 已实现（按需补全） |
 
-配置见 `config/.env.example` 中 `WECHAT_KIT_*`。
+配置见团效 `config/.env.example` 中 `WECHAT_KIT_*`。完整 API 文档：[wechat-kit/docs/external-api.md](https://github.com/sx/wechat-kit/blob/main/docs/external-api.md)（或同仓库 `docs/external-api.md`）。
+
+**WechatKit 运行环境**：`media` 解密依赖 `cryptography`；若 HTTP 返回 503，在 WechatKit 所用 Python 执行 `pip install cryptography` 后**重启 WechatKit**。团效在 502/503 时会自动回退本机 CLI。
+
+冒烟脚本：`scripts/wechat-kit-gap-smoke.sh`

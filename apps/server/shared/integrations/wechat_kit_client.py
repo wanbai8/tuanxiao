@@ -81,7 +81,7 @@ class WechatKitClient:
         url = f"{self._cfg.base_url}{path}"
         headers = self._headers(sign_body)
         try:
-            with httpx.Client(timeout=self._cfg.request_timeout_sec) as client:
+            with httpx.Client(timeout=self._cfg.request_timeout_sec, trust_env=False) as client:
                 resp = client.request(
                     method,
                     url,
@@ -114,7 +114,7 @@ class WechatKitClient:
 
     def health(self) -> dict[str, Any]:
         url = f"{self._cfg.base_url}/api/v1/health"
-        with httpx.Client(timeout=10) as client:
+        with httpx.Client(timeout=10, trust_env=False) as client:
             resp = client.get(url)
         resp.raise_for_status()
         return resp.json()
@@ -278,7 +278,7 @@ class WechatKitClient:
             sign_body=f"subscriptions/delete/{sub_id}",
         )
 
-    # --- 待 wechat-kit 实现的缺口 API（调用前会 404，团效仍走 CLI）---
+    # --- 头像 / 媒体 / 语音转写 ---
 
     def contact_avatars(self, wxids: list[str], *, fmt: str = "jpeg") -> dict[str, Any]:
         joined = ",".join(w.strip() for w in wxids if w.strip())
@@ -310,6 +310,21 @@ class WechatKitClient:
             },
         )
 
+    def voice_transcript(
+        self,
+        chat: str,
+        local_id: int,
+        *,
+        wait_sec: int = 5,
+    ) -> dict[str, Any]:
+        name = chat.strip()
+        return self._request(
+            "POST",
+            "/api/v1/wechat/voice/transcript",
+            sign_body=f"wechat/voice/transcript\n{name}\n{local_id}",
+            json_body={"chat": name, "local_id": local_id, "wait_sec": wait_sec},
+        )
+
 
 def get_wechat_kit_client() -> WechatKitClient | None:
     cfg = get_wechat_kit_config()
@@ -323,7 +338,7 @@ def _resolve_image_file(path_or_url: str) -> Path:
     if raw.startswith(("http://", "https://")):
         import tempfile
 
-        with httpx.Client(timeout=60, follow_redirects=True) as client:
+        with httpx.Client(timeout=60, follow_redirects=True, trust_env=False) as client:
             resp = client.get(raw)
         if resp.status_code != 200:
             raise WechatKitError(f"图片下载失败: HTTP {resp.status_code}")

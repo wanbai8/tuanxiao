@@ -8,7 +8,7 @@ from urllib.parse import quote
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from shared.integrations.wechat_avatar import fetch_small_head_jpeg, is_valid_wxid, normalize_wxid
+from shared.integrations.wechat_avatar import fetch_avatars_batch, fetch_small_head_jpeg, is_valid_wxid, normalize_wxid
 from shared.models.message import Message
 from shared.models.order_line import OrderLine
 from shared.models.subscription import ChatSubscription
@@ -57,10 +57,21 @@ class MemberAvatarService:
         return True
 
     def sync_wxids(self, wxids: set[str]) -> int:
+        valid = [normalize_wxid(w) for w in wxids if is_valid_wxid(normalize_wxid(w))]
+        if not valid:
+            return 0
+        batch = fetch_avatars_batch(valid)
         saved = 0
-        for wxid in wxids:
-            if self.ensure_cached(wxid):
+        for wxid in valid:
+            path = self.cache_path(wxid)
+            if path.is_file() and path.stat().st_size > 0:
                 saved += 1
+                continue
+            blob = batch.get(wxid) or fetch_small_head_jpeg(wxid)
+            if not blob:
+                continue
+            path.write_bytes(blob)
+            saved += 1
         return saved
 
     def sync_for_chat_ids(self, chat_ids: list) -> int:

@@ -58,7 +58,7 @@ def _ingest_messages(db: Session, chat_name: str, raw_messages: list[Any]) -> in
     for raw in raw_messages:
         if not isinstance(raw, dict):
             continue
-        item = parse_timeline_message(raw)
+        item = parse_timeline_message(raw, chat_name=chat_name)
         if item is not None:
             parsed.append(item)
     if not parsed:

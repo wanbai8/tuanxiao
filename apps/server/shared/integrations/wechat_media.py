@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import os
 import re
 import struct
@@ -13,6 +14,9 @@ from pathlib import Path
 
 from shared.integrations.wechat_cli_core import WechatCliError, run_cli_json
 from shared.integrations.wechat_kit_client import WechatKitError, get_wechat_kit_client
+from shared.integrations.wechat_kit_fallback import should_fallback_to_cli
+
+log = logging.getLogger(__name__)
 
 V2_MAGIC_FULL = b"\x07\x08V2\x08\x07"
 _WXCLI_CONFIG = Path.home() / ".config/wxcli/config.json"
@@ -297,8 +301,8 @@ def resolve_image_path(chat_name: str, local_id: int) -> str | None:
                 if is_acceptable_image(str(out)):
                     return str(out)
         except WechatKitError as exc:
-            if exc.status_code not in (404, 405):
-                pass
+            if not should_fallback_to_cli(exc):
+                log.debug("wechat-kit media failed chat=%s lid=%s err=%s", chat_name, local_id, exc)
 
     try:
         payload = run_cli_json(
