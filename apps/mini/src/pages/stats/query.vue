@@ -104,13 +104,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { fetchStatsSummary, fetchSubscriptions } from '@/api/subscription'
 import { reparseStats } from '@/api/stats'
 import { toastApiError } from '@/utils/api-helpers'
 import { formatQuantity } from '@/utils/format-quantity'
 import { chatDisplayName, sortSubscriptionsForFilter } from '@/utils/chat-display'
+import { connectReparseProgress } from '@/utils/reparse-ws'
 import { useStatsFilterStore } from '@/stores/stats-filter'
 import type { DatePreset, StatsSummary, Subscription } from '@/types/business'
 
@@ -127,11 +128,11 @@ const resetting = ref(false)
 const loadingText = ref('查询中…')
 const queried = ref(false)
 const result = ref<StatsSummary>({ rows: [], total_amount: 0, pending_review_count: 0 })
-const parseProgress = ref({ total: 0, done: 0 })
+const parseProgress = ref({ total: 0, done: 0, status: '' as '' | 'running' | 'done' | 'error' })
+let closeReparseWs: (() => void) | null = null
+let reparseWatchActive = false
 
-const isParsing = computed(
-  () => parseProgress.value.total > 0 && parseProgress.value.done < parseProgress.value.total,
-)
+const isParsing = computed(() => parseProgress.value.status === 'running')
 const queryBtnText = computed(() =>
   isParsing.value
     ? `统计进度 ${parseProgress.value.done}/${parseProgress.value.total}`
@@ -246,7 +247,7 @@ async function runQuery(options?: { silent?: boolean; sync?: boolean }) {
 }
 
 function updateParseProgress() {
-  if (parseProgress.value.total <= 0) return
+  if (parseProgress.value.status !== 'running') return
   const remaining =
     result.value.parse_pending_in_range ?? result.value.parse_pending_count ?? 0
   const done = Math.max(0, parseProgress.value.total - remaining)
@@ -254,25 +255,62 @@ function updateParseProgress() {
 }
 
 function finishParseProgress() {
-  parseProgress.value = { total: 0, done: 0 }
+  reparseWatchActive = false
+  closeReparseWs?.()
+  closeReparseWs = null
+  parseProgress.value = { total: 0, done: 0, status: '' }
+}
+
+async function onReparseFinished() {
+  if (!reparseWatchActive) return
+  finishParseProgress()
+  uni.showToast({ title: '解析完成', icon: 'success' })
+  await runQuery({ silent: true, sync: false })
+}
+
+function startReparseWatch(total: number) {
+  finishParseProgress()
+  reparseWatchActive = true
+  parseProgress.value = { total, done: 0, status: 'running' }
+  closeReparseWs = connectReparseProgress({
+    onProgress: (msg) => {
+      parseProgress.value = {
+        total: msg.total,
+        done: msg.done,
+        status: msg.status,
+      }
+      if (msg.status === 'done' || msg.status === 'error') {
+        void onReparseFinished()
+      }
+    },
+    onFail: () => void pollAfterReparse(),
+  })
 }
 
 async function pollAfterReparse() {
   updateParseProgress()
   for (let i = 0; i < 120; i++) {
+    if (parseProgress.value.status !== 'running') return
     if (parseProgress.value.done >= parseProgress.value.total) {
-      finishParseProgress()
-      uni.showToast({ title: '解析完成', icon: 'success' })
-      await runQuery({ silent: true, sync: false })
+      await onReparseFinished()
       return
     }
     await new Promise((r) => setTimeout(r, 3_000))
     await runQuery({ silent: true, sync: false })
     updateParseProgress()
+    if (parseProgress.value.done >= parseProgress.value.total) {
+      await onReparseFinished()
+      return
+    }
   }
   finishParseProgress()
   uni.showToast({ title: '仍在后台解析，可稍后再查', icon: 'none' })
 }
+
+onBeforeUnmount(() => {
+  closeReparseWs?.()
+  closeReparseWs = null
+})
 
 function handleReset() {
   if (!selectedIds.value.length) {
@@ -295,14 +333,13 @@ function handleReset() {
           to: to.value,
         })
         if (out.background) {
-          parseProgress.value = { total: out.messages_queued, done: 0 }
           uni.showToast({
             title: `已排队 ${out.messages_queued} 条，后台解析中`,
             icon: 'none',
             duration: 2800,
           })
           await runQuery({ silent: true, sync: false })
-          void pollAfterReparse()
+          startReparseWatch(out.messages_queued)
         } else {
           finishParseProgress()
           uni.showToast({

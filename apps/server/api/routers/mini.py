@@ -3,7 +3,7 @@ from datetime import datetime
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect, status
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
@@ -342,7 +342,25 @@ async def stats_reparse(
 
     deleted_lines, queued = await asyncio.to_thread(_queue)
     if queued:
-        background.add_task(run_reparse_pending_in_thread, user.id, resolved_ids, queued)
+        from shared.services.reparse_progress import publish as publish_reparse_progress
+
+        publish_reparse_progress(
+            user.id,
+            total=queued,
+            done=0,
+            pending=queued,
+            status="running",
+            date_from=d_from,
+            date_to=d_to,
+        )
+        background.add_task(
+            run_reparse_pending_in_thread,
+            user.id,
+            resolved_ids,
+            queued,
+            d_from,
+            d_to,
+        )
         StatsService(db).mark_stale(user.id)
     return StatsReparseOut(
         messages_queued=queued,
@@ -354,6 +372,46 @@ async def stats_reparse(
         background=queued > 0,
     )
 
+
+@router.websocket("/stats/reparse/ws")
+async def reparse_progress_ws(websocket: WebSocket, token: str = Query(...)) -> None:
+    """重置重跑进度推送（Redis pub/sub → WebSocket）。"""
+    import redis.asyncio as aioredis
+
+    from api.deps import _user_from_access_token
+    from shared.config import get_settings
+    from shared.db.session import get_session_factory
+    from shared.models.user import UserStatus
+    from shared.services.reparse_progress import channel_for_user
+    from shared.services.trial_service import is_trial_active
+
+    db = get_session_factory()()
+    try:
+        user = _user_from_access_token(db, token)
+        if user.status != UserStatus.ACTIVE or not is_trial_active(user):
+            await websocket.close(code=4403)
+            return
+    except HTTPException:
+        await websocket.close(code=4401)
+        return
+    finally:
+        db.close()
+
+    await websocket.accept()
+    r = aioredis.from_url(get_settings().redis_url, decode_responses=True)
+    pubsub = r.pubsub()
+    channel = channel_for_user(user.id)
+    await pubsub.subscribe(channel)
+    try:
+        async for message in pubsub.listen():
+            if message.get("type") == "message":
+                await websocket.send_text(message["data"])
+    except WebSocketDisconnect:
+        pass
+    finally:
+        await pubsub.unsubscribe(channel)
+        await pubsub.aclose()
+        await r.aclose()
 
 @router.get("/stats/export/preview", response_model=ExportPreviewOut)
 def export_preview(

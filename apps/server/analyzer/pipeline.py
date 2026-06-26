@@ -164,13 +164,17 @@ class AnalyzerPipeline:
         *,
         limit: int = 500,
         chat_ids: list[uuid.UUID] | None = None,
+        sent_after: datetime | None = None,
+        sent_before: datetime | None = None,
+        requeue_missed: bool = True,
     ) -> AnalyzerRunResult:
-        missed = self.requeue_missed_orders(
-            chat_ids=chat_ids,
-            limit=min(50, max(limit, 1)),
-        )
-        if missed:
-            log.info("自动重排队漏解析消息 %s 条", missed)
+        if requeue_missed:
+            missed = self.requeue_missed_orders(
+                chat_ids=chat_ids,
+                limit=min(50, max(limit, 1)),
+            )
+            if missed:
+                log.info("自动重排队漏解析消息 %s 条", missed)
         if self.requeue_recent_on_run and self.use_llm_fallback and is_llm_enabled(self.db):
             requeued = self.requeue_recent_skipped()
             if requeued:
@@ -184,6 +188,10 @@ class AnalyzerPipeline:
         )
         if chat_ids:
             q = q.where(Message.chat_id.in_(chat_ids))
+        if sent_after is not None:
+            q = q.where(Message.sent_at >= sent_after)
+        if sent_before is not None:
+            q = q.where(Message.sent_at <= sent_before)
         messages = list(self.db.execute(q).scalars())
         parsed = skipped = failed = lines = cancelled = 0
         touched_users: set[uuid.UUID] = set()
@@ -781,36 +789,54 @@ def run_reparse_pending_in_thread(
     user_id: uuid.UUID,
     chat_ids: list[uuid.UUID],
     queued: int,
+    date_from,
+    date_to,
 ) -> None:
     """HTTP 返回后后台跑 pending 解析，避免 Cloudflare/网关 504。"""
     from shared.db.session import get_session_factory
+    from shared.services.reparse_progress import publish as publish_reparse_progress
 
     db = get_session_factory()()
     try:
+        stats = StatsService(db)
+        start, end = stats._range_bounds(date_from, date_to)
+
+        def report(status: str = "running") -> None:
+            pending_r = stats.pending_parse_count_in_range(user_id, chat_ids, date_from, date_to)
+            done = max(0, queued - pending_r)
+            publish_reparse_progress(
+                user_id,
+                total=queued,
+                done=done,
+                pending=pending_r,
+                status=status,
+                date_from=date_from,
+                date_to=date_to,
+            )
+
         pipe = AnalyzerPipeline(db, use_llm_fallback=False)
         total_parsed = 0
         total_lines = 0
+        report("running")
         for batch in range(100):
-            pending = int(
-                db.execute(
-                    select(func.count())
-                    .select_from(Message)
-                    .where(
-                        Message.chat_id.in_(chat_ids),
-                        Message.parse_status == "pending",
-                    )
-                ).scalar_one()
-                or 0
-            )
-            if pending == 0:
+            pending_r = stats.pending_parse_count_in_range(user_id, chat_ids, date_from, date_to)
+            if pending_r == 0:
                 break
-            limit = min(max(pending, 50), 2000)
-            result = pipe.process_pending(limit=limit, chat_ids=chat_ids)
+            limit = min(max(pending_r, 50), 2000)
+            result = pipe.process_pending(
+                limit=limit,
+                chat_ids=chat_ids,
+                sent_after=start,
+                sent_before=end,
+                requeue_missed=False,
+            )
             total_parsed += result.parsed
             total_lines += result.order_lines
+            report("running")
             if result.scanned == 0:
                 break
-        StatsService(db).mark_stale(user_id)
+        stats.mark_stale(user_id)
+        report("done")
         log.info(
             "后台重跑解析完成 user=%s queued=%s parsed=%s lines=%s",
             user_id,
@@ -820,5 +846,17 @@ def run_reparse_pending_in_thread(
         )
     except Exception:
         log.exception("后台重跑解析失败 user=%s chats=%s", user_id, len(chat_ids))
+        try:
+            publish_reparse_progress(
+                user_id,
+                total=queued,
+                done=0,
+                pending=queued,
+                status="error",
+                date_from=date_from,
+                date_to=date_to,
+            )
+        except Exception:
+            pass
     finally:
         db.close()
