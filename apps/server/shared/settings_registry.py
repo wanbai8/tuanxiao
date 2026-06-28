@@ -152,6 +152,55 @@ SETTING_GROUPS: tuple[SettingGroupDef, ...] = (
         ),
     ),
     SettingGroupDef(
+        group="wechat_kit",
+        label="WechatKit（Mac 微信桥）",
+        description="在 Mac 运行 WechatKit App 后，于此填写桥接地址与密钥；须同时配置「应用」组的公网访问地址",
+        fields=(
+            SettingFieldDef(
+                key="enabled",
+                label="启用 WechatKit 远程桥",
+                description="开启后读库/群发/Webhook 均走 Mac 上的 WechatKit（:8765）",
+                default="false",
+                field_type="boolean",
+            ),
+            SettingFieldDef(
+                key="base_url",
+                label="WechatKit 地址",
+                description="本地开发默认 192.168.31.6:8765",
+                default="http://192.168.31.6:8765",
+                field_type="url",
+            ),
+            SettingFieldDef(
+                key="api_secret",
+                label="API 密钥",
+                description="控制台密钥管理生成的 secret",
+                is_secret=True,
+            ),
+            SettingFieldDef(
+                key="api_key_id",
+                label="API Key ID",
+                description="可选，对应 key_xxxxxxxx",
+            ),
+            SettingFieldDef(
+                key="webhook_secret",
+                label="Webhook 验签密钥",
+                description="默认同 API 密钥；回调 POST /api/v1/hooks/wechat-kit",
+                is_secret=True,
+            ),
+            SettingFieldDef(
+                key="force_send",
+                label="群发跳过白名单",
+                default="false",
+                field_type="boolean",
+            ),
+            SettingFieldDef(
+                key="subscription_id",
+                label="Webhook 订阅 ID",
+                description="系统自动写入，一般无需手改",
+            ),
+        ),
+    ),
+    SettingGroupDef(
         group="qiniu",
         label="七牛云存储",
         description="产品图、头像等直传七牛；与 baozi-supply-system 可共用 bucket",

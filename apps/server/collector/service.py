@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -11,13 +10,16 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from shared.integrations.wechat_history import ParsedChatMessage, fetch_history, has_voice_transcript
-from shared.integrations.wechat_media import prewarm_image
+from shared.integrations.wechat_history import (
+    ParsedChatMessage,
+    enrich_voice_transcript,
+    fetch_history,
+    fetch_tail,
+    has_voice_transcript,
+)
 from shared.models.chat import Chat
 from shared.models.message import Message, SyncCursor
 from shared.models.subscription import ChatSubscription
-
-log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -100,19 +102,38 @@ class CollectorService:
         limit: int,
         history_timeout: int = 120,
     ) -> tuple[int, int]:
-        start_time = self._start_time_for_chat(chat.id, backfill_days)
-        messages = fetch_history(
-            chat.name, limit=limit, start_time=start_time, timeout=history_timeout
-        )
-        inserted = self._store_messages(chat.id, chat.name, messages)
+        cursor_row = self.db.get(SyncCursor, chat.id)
+        cursor_value = (cursor_row.cursor_value if cursor_row else "") or ""
+        messages: list[ParsedChatMessage]
+        next_cursor = cursor_value
+
+        if cursor_value.startswith("local_id:"):
+            try:
+                messages, next_cursor = fetch_tail(chat.name, cursor=cursor_value, limit=limit)
+            except Exception:
+                messages = fetch_history(
+                    chat.name, limit=limit, start_time=self._start_time_for_chat(chat.id, backfill_days), timeout=history_timeout
+                )
+                next_cursor = cursor_value
+        else:
+            start_time = self._start_time_for_chat(chat.id, backfill_days)
+            messages = fetch_history(
+                chat.name, limit=limit, start_time=start_time, timeout=history_timeout
+            )
+            if messages:
+                latest_local = _max_local_id(messages)
+                if latest_local is not None:
+                    next_cursor = f"local_id:{latest_local}"
+
+        messages = [enrich_voice_transcript(chat.name, m) for m in messages]
+        inserted = self._store_messages(chat.id, messages)
         if messages:
             latest_msg = max(messages, key=lambda m: m.sent_at)
             latest = latest_msg.sent_at
-            self._touch_cursor(chat.id, latest.isoformat())
+            self._touch_cursor(chat.id, next_cursor or latest.isoformat())
             self._touch_chat_preview(chat, latest_msg)
         else:
-            self._touch_cursor(chat.id, None)
-        self._parse_after_ingest(chat.id, hint=inserted)
+            self._touch_cursor(chat.id, next_cursor or None)
         return len(messages), inserted
 
     def _touch_chat_preview(self, chat: Chat, msg: ParsedChatMessage) -> None:
@@ -131,7 +152,7 @@ class CollectorService:
         since = datetime.now(timezone.utc) - timedelta(days=backfill_days)
         return since.astimezone(timezone.utc).strftime("%Y-%m-%d")
 
-    def _store_messages(self, chat_id: uuid.UUID, chat_name: str, messages: list[ParsedChatMessage]) -> int:
+    def _store_messages(self, chat_id: uuid.UUID, messages: list[ParsedChatMessage]) -> int:
         if not messages:
             return 0
         inserted = 0
@@ -161,16 +182,6 @@ class CollectorService:
             res = self.db.execute(stmt)
             if res.rowcount:
                 inserted += 1
-            if msg.msg_type == "image":
-                ext = (msg.external_msg_id or "").strip()
-                if ext.startswith("local:"):
-                    try:
-                        lid = int(ext.split(":", 1)[1])
-                        prewarm_image(chat_name, lid)
-                    except (TypeError, ValueError):
-                        pass
-                    except Exception:
-                        pass
         return inserted
 
     def _touch_cursor(self, chat_id: uuid.UUID, cursor_value: str | None) -> None:
@@ -184,29 +195,17 @@ class CollectorService:
                 row.cursor_value = cursor_value
             row.last_synced_at = now
 
-    def store_messages_public(
-        self, chat_id: uuid.UUID, chat_name: str, messages: list[ParsedChatMessage]
-    ) -> int:
-        return self._store_messages(chat_id, chat_name, messages)
 
-    def touch_cursor_public(self, chat_id: uuid.UUID, cursor_value: str | None) -> None:
-        self._touch_cursor(chat_id, cursor_value)
-
-    def touch_chat_preview_public(self, chat: Chat, msg: ParsedChatMessage) -> None:
-        self._touch_chat_preview(chat, msg)
-
-    def parse_after_ingest_public(self, chat_id: uuid.UUID, *, hint: int = 0) -> None:
-        self._parse_after_ingest(chat_id, hint=hint)
-
-    def _parse_after_ingest(self, chat_id: uuid.UUID, *, hint: int = 0) -> None:
-        from shared.services.ingest_parse_service import parse_after_ingest
-
+def _max_local_id(messages: list[ParsedChatMessage]) -> int | None:
+    best: int | None = None
+    for msg in messages:
+        ext = (msg.external_msg_id or "").strip()
+        if not ext.startswith("local:"):
+            continue
         try:
-            parse_after_ingest(
-                self.db,
-                [chat_id],
-                limit=max(hint, 50),
-            )
-        except Exception:
-            log.exception("入库解析失败 chat=%s", chat_id)
-
+            lid = int(ext.split(":", 1)[1])
+        except (TypeError, ValueError):
+            continue
+        if best is None or lid > best:
+            best = lid
+    return best

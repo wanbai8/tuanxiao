@@ -8,8 +8,7 @@ from datetime import datetime, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from shared.integrations.wechat_cli_core import WechatCliError, run_cli_data
-from shared.integrations.wechat_kit_client import WechatKitError, get_wechat_kit_client
+from shared.integrations.wechat_cli_core import WechatCliError
 
 _CN_TZ = ZoneInfo("Asia/Shanghai")
 _VOICE_PLACEHOLDERS = frozenset({"[语音]", "[voice]", "[Voice]"})
@@ -31,15 +30,11 @@ def fetch_timeline_raw(
     limit: int = 200,
     timeout: int = 120,
 ) -> Any:
-    """拉取 timeline 原始载荷（CLI 或 WechatKit HTTP）。"""
-    client = get_wechat_kit_client()
-    if client is not None:
-        try:
-            return client.timeline(chat_name, limit=limit)
-        except WechatKitError as exc:
-            raise WechatCliError(str(exc)) from exc
-    args = ["timeline", chat_name, "--limit", str(limit)]
-    return run_cli_data(args, timeout=timeout)
+    """拉取 timeline 原始载荷（供公告配图等脚本复用）。"""
+    del timeout
+    from shared.integrations.wechat_kit_bridge import timeline as bridge_timeline
+
+    return bridge_timeline(chat_name, limit=limit, display_order="desc")
 
 
 def fetch_history(
@@ -50,33 +45,98 @@ def fetch_history(
     end_time: str | None = None,
     timeout: int = 120,
 ) -> list[ParsedChatMessage]:
-    del end_time  # timeline 按 limit 拉取后在 Python 侧过滤
-    data = fetch_timeline_raw(chat_name, limit=limit, timeout=timeout)
-    parsed = parse_timeline_payload(data, chat_name=chat_name)
+    del end_time, timeout
+    from shared.integrations.wechat_kit_bridge import timeline as bridge_timeline
+
+    payload = bridge_timeline(chat_name, limit=limit, display_order="desc")
+    parsed = parse_timeline_payload(payload.get("messages") or payload)
     if start_time:
         since = _parse_start_boundary(start_time)
         parsed = [m for m in parsed if m.sent_at >= since]
     return parsed
 
 
-def parse_timeline_payload(data: Any, *, chat_name: str | None = None) -> list[ParsedChatMessage]:
-    rows = _extract_messages(data)
+def fetch_tail(
+    chat_name: str,
+    *,
+    cursor: str = "",
+    since_local_id: int | None = None,
+    limit: int = 50,
+) -> tuple[list[ParsedChatMessage], str]:
+    """增量拉取新消息，返回 (messages, next_cursor)。"""
+    from shared.integrations.wechat_kit_bridge import tail as bridge_tail
+
+    payload = bridge_tail(
+        chat_name,
+        cursor=cursor,
+        since_local_id=since_local_id,
+        limit=limit,
+    )
+    messages = parse_tail_events(payload.get("events") or [])
+    next_cursor = str(payload.get("cursor") or cursor or "")
+    return messages, next_cursor
+
+
+def parse_tail_events(events: list[Any]) -> list[ParsedChatMessage]:
     parsed: list[ParsedChatMessage] = []
-    for raw in rows:
+    for ev in events:
+        if not isinstance(ev, dict) or ev.get("type") != "message":
+            continue
+        raw = ev.get("message")
         if not isinstance(raw, dict):
             continue
-        item = parse_timeline_message(raw, chat_name=chat_name)
+        item = parse_timeline_message(raw)
         if item is not None:
             parsed.append(item)
     parsed.sort(key=lambda m: m.sent_at)
     return parsed
 
 
-def parse_timeline_message(
-    raw: dict[str, Any],
-    *,
-    chat_name: str | None = None,
-) -> ParsedChatMessage | None:
+def enrich_voice_transcript(chat_name: str, msg: ParsedChatMessage) -> ParsedChatMessage:
+    if msg.msg_type != "voice" or has_voice_transcript(msg.content):
+        return msg
+    local_id = _local_id_from_external(msg.external_msg_id)
+    if local_id is None:
+        return msg
+    from shared.integrations.wechat_kit_bridge import voice_transcript
+
+    transcript = voice_transcript(chat_name, local_id, wait_sec=5)
+    if not transcript:
+        return msg
+    return ParsedChatMessage(
+        external_msg_id=msg.external_msg_id,
+        sender_nickname=msg.sender_nickname,
+        sender_wxid=msg.sender_wxid,
+        content=transcript,
+        sent_at=msg.sent_at,
+        msg_type=msg.msg_type,
+    )
+
+
+def _local_id_from_external(external_msg_id: str) -> int | None:
+    ext = (external_msg_id or "").strip()
+    if not ext.startswith("local:"):
+        return None
+    try:
+        return int(ext.split(":", 1)[1])
+    except (TypeError, ValueError):
+        return None
+
+
+def parse_timeline_payload(data: Any) -> list[ParsedChatMessage]:
+    rows = _extract_messages(data)
+    parsed: list[ParsedChatMessage] = []
+    for raw in rows:
+        if not isinstance(raw, dict):
+            continue
+        item = parse_timeline_message(raw)
+        if item is not None:
+            parsed.append(item)
+    parsed.sort(key=lambda m: m.sent_at)
+    return parsed
+
+
+def parse_timeline_message(raw: dict[str, Any]) -> ParsedChatMessage | None:
     sender = (raw.get("sender") or "").strip()
     if not sender and not raw.get("is_from_me"):
         sender = "未知"
@@ -87,7 +147,7 @@ def parse_timeline_message(
 
     kind = (raw.get("kind") or "text").strip().lower()
     msg_type = _kind_to_msg_type(kind)
-    content = _message_content(raw, kind, chat_name=chat_name)
+    content = _message_content(raw, kind)
     external = _external_id(raw, sent_at, sender, content)
     sender_wxid = (raw.get("sender_wxid") or "").strip()
     return ParsedChatMessage(
@@ -121,11 +181,9 @@ def _extract_messages(data: Any) -> list[Any]:
     return []
 
 
-def _message_content(raw: dict[str, Any], kind: str, *, chat_name: str | None = None) -> str:
+def _message_content(raw: dict[str, Any], kind: str) -> str:
     if kind == "voice":
         transcript = _voice_transcript(raw)
-        if not transcript and chat_name:
-            transcript = _voice_transcript_via_api(chat_name, raw)
         if transcript:
             return transcript
     text = raw.get("text")
@@ -140,40 +198,10 @@ def _voice_transcript(raw: dict[str, Any]) -> str:
         transcript = voice.get("transcript")
         if isinstance(transcript, str) and transcript.strip():
             return transcript.strip()
-        status = str(voice.get("transcript_status") or "").strip()
-        if status == "ok":
-            return ""
     nested = raw.get("voice.transcript")
     if isinstance(nested, str) and nested.strip():
         return nested.strip()
     return ""
-
-
-def _local_id_from_raw(raw: dict[str, Any]) -> int | None:
-    lid = raw.get("local_id")
-    if isinstance(lid, int) and lid > 0:
-        return lid
-    msg_id = raw.get("id")
-    if isinstance(msg_id, dict):
-        inner = msg_id.get("local_id")
-        if isinstance(inner, int) and inner > 0:
-            return inner
-    return None
-
-
-def _voice_transcript_via_api(chat_name: str, raw: dict[str, Any]) -> str:
-    client = get_wechat_kit_client()
-    lid = _local_id_from_raw(raw)
-    if client is None or lid is None:
-        return ""
-    try:
-        payload = client.voice_transcript(chat_name, lid, wait_sec=2)
-    except WechatKitError:
-        return ""
-    if str(payload.get("transcript_status") or "") != "ok":
-        return ""
-    text = payload.get("transcript")
-    return text.strip() if isinstance(text, str) and text.strip() else ""
 
 
 def _kind_to_msg_type(kind: str) -> str:

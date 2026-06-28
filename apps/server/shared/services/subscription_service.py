@@ -77,9 +77,12 @@ class SubscriptionService:
                 sub.backfill_days = backfill_days
             created.append(sub)
         self.db.commit()
-        from shared.services.wechat_kit_subscription_sync import sync_message_subscriptions
+        try:
+            from shared.services.wechat_kit_sync import WechatKitSubscriptionSync
 
-        sync_message_subscriptions(self.db)
+            WechatKitSubscriptionSync(self.db).sync()
+        except Exception:
+            pass
         return created
 
     def cancel(self, user_id: uuid.UUID, chat_id: uuid.UUID) -> None:
@@ -100,9 +103,12 @@ class SubscriptionService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="订阅不存在")
         sub.enabled = False
         self.db.commit()
-        from shared.services.wechat_kit_subscription_sync import sync_message_subscriptions
+        try:
+            from shared.services.wechat_kit_sync import WechatKitSubscriptionSync
 
-        sync_message_subscriptions(self.db)
+            WechatKitSubscriptionSync(self.db).sync()
+        except Exception:
+            pass
 
     def update_short_name(self, user_id: uuid.UUID, chat_id: uuid.UUID, short_name: str) -> ChatSubscription:
         sub = self.db.execute(
@@ -115,23 +121,6 @@ class SubscriptionService:
         if sub is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="订阅不存在")
         sub.short_name = (short_name or "").strip()[:64]
-        self.db.commit()
-        self.db.refresh(sub)
-        return sub
-
-    def update_catalog_auto_sync(
-        self, user_id: uuid.UUID, chat_id: uuid.UUID, enabled: bool | None
-    ) -> ChatSubscription:
-        sub = self.db.execute(
-            select(ChatSubscription).where(
-                ChatSubscription.user_id == user_id,
-                ChatSubscription.chat_id == chat_id,
-                ChatSubscription.enabled.is_(True),
-            )
-        ).scalar_one_or_none()
-        if sub is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="订阅不存在")
-        sub.catalog_auto_sync = enabled
         self.db.commit()
         self.db.refresh(sub)
         return sub

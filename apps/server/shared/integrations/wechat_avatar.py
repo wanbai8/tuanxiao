@@ -9,8 +9,6 @@ import re
 import httpx
 
 from shared.integrations.wechat_cli_core import WechatCliError, run_cli_data
-from shared.integrations.wechat_kit_client import WechatKitError, get_wechat_kit_client
-from shared.integrations.wechat_kit_fallback import should_fallback_to_cli
 
 log = logging.getLogger(__name__)
 
@@ -101,36 +99,23 @@ def _download_jpeg(url: str) -> bytes | None:
 
 
 def fetch_small_head_jpeg(wxid: str) -> bytes | None:
+    """优先 WechatKit 批量头像 API；回退本机 head_image.db。"""
+    from shared.integrations.wechat_kit_bridge import fetch_avatar_jpeg
+
+    try:
+        blob = fetch_avatar_jpeg(wxid)
+        if blob:
+            return blob
+    except Exception:
+        pass
+    return fetch_small_head_jpeg_legacy(wxid)
+
+
+def fetch_small_head_jpeg_legacy(wxid: str) -> bytes | None:
     """优先 head_image.db 本地缓存；无 BLOB 时回退 contact.db 小图 CDN。"""
     wxid = normalize_wxid(wxid)
     if not is_valid_wxid(wxid):
         return None
-    client = get_wechat_kit_client()
-    if client is not None:
-        try:
-            payload = client.contact_avatars([wxid])
-            for item in payload.get("avatars") or []:
-                if not isinstance(item, dict) or item.get("wxid") != wxid:
-                    continue
-                if not item.get("found"):
-                    break
-                b64 = item.get("data_base64")
-                if isinstance(b64, str) and b64:
-                    try:
-                        blob = binascii.a2b_base64(b64)
-                        if len(blob) >= 4 and blob[:2] == b"\xff\xd8":
-                            return blob
-                    except (binascii.Error, ValueError):
-                        pass
-                url = item.get("url")
-                if isinstance(url, str) and url.startswith("http"):
-                    blob = _download_jpeg(url)
-                    if blob:
-                        return blob
-        except WechatKitError as exc:
-            if not should_fallback_to_cli(exc):
-                log.debug("wechat-kit avatar failed wxid=%s err=%s", wxid, exc)
-            # 502/503 等回退 CLI
     blob = _fetch_head_image_blob(wxid)
     if blob:
         return blob
@@ -141,36 +126,74 @@ def fetch_small_head_jpeg(wxid: str) -> bytes | None:
 
 
 def fetch_avatars_batch(wxids: list[str]) -> dict[str, bytes]:
-    """批量拉头像；WechatKit 优先，未命中项由调用方逐条 CLI 补拉。"""
+    """批量拉头像；WechatKit 优先，未命中项由调用方逐条补拉。"""
+    from shared.integrations.wechat_kit_bridge import batch_avatars
+
     out: dict[str, bytes] = {}
     clean = [normalize_wxid(w) for w in wxids if is_valid_wxid(normalize_wxid(w))]
     if not clean:
         return out
-    client = get_wechat_kit_client()
-    if client is None:
-        return out
     for i in range(0, len(clean), 50):
         chunk = clean[i : i + 50]
         try:
-            payload = client.contact_avatars(chunk)
-        except WechatKitError:
+            payload = batch_avatars(chunk)
+        except Exception:
             continue
         for item in payload.get("avatars") or []:
             if not isinstance(item, dict) or not item.get("found"):
                 continue
             wxid = normalize_wxid(str(item.get("wxid") or ""))
             b64 = item.get("data_base64")
-            if not wxid or not isinstance(b64, str) or not b64:
-                url = item.get("url")
-                if isinstance(url, str) and url.startswith("http"):
-                    blob = _download_jpeg(url)
-                    if blob:
-                        out[wxid] = blob
+            if not wxid:
                 continue
-            try:
-                blob = binascii.a2b_base64(b64)
-                if len(blob) >= 4 and blob[:2] == b"\xff\xd8":
+            if isinstance(b64, str) and b64:
+                try:
+                    blob = binascii.a2b_base64(b64)
+                    if len(blob) >= 4 and blob[:2] == b"\xff\xd8":
+                        out[wxid] = blob
+                        continue
+                except (binascii.Error, ValueError):
+                    pass
+            url = item.get("url")
+            if isinstance(url, str) and url.startswith("http"):
+                blob = _download_jpeg(url)
+                if blob:
                     out[wxid] = blob
-            except (binascii.Error, ValueError):
-                pass
+    return out
+
+
+def fetch_avatars_batch(wxids: list[str]) -> dict[str, bytes]:
+    """批量拉头像；WechatKit 优先，未命中项由调用方逐条补拉。"""
+    from shared.integrations.wechat_kit_bridge import batch_avatars
+
+    out: dict[str, bytes] = {}
+    clean = [normalize_wxid(w) for w in wxids if is_valid_wxid(normalize_wxid(w))]
+    if not clean:
+        return out
+    for i in range(0, len(clean), 50):
+        chunk = clean[i : i + 50]
+        try:
+            payload = batch_avatars(chunk)
+        except Exception:
+            continue
+        for item in payload.get("avatars") or []:
+            if not isinstance(item, dict) or not item.get("found"):
+                continue
+            wxid = normalize_wxid(str(item.get("wxid") or ""))
+            b64 = item.get("data_base64")
+            if not wxid:
+                continue
+            if isinstance(b64, str) and b64:
+                try:
+                    blob = binascii.a2b_base64(b64)
+                    if len(blob) >= 4 and blob[:2] == b"\xff\xd8":
+                        out[wxid] = blob
+                        continue
+                except (binascii.Error, ValueError):
+                    pass
+            url = item.get("url")
+            if isinstance(url, str) and url.startswith("http"):
+                blob = _download_jpeg(url)
+                if blob:
+                    out[wxid] = blob
     return out

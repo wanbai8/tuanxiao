@@ -1,0 +1,11 @@
+# 复制为 settings.local.yaml（已 gitignore），再执行：
+#   cd apps/server && .venv/bin/python ../../scripts/import-settings.py
+
+app:
+  tunnel_public_url: "http://192.168.31.6:8088"
+
+wechat_kit:
+  enabled: "true"
+  base_url: "http://192.168.31.6:8765"
+  api_secret: ""  # WechatKit 控制台 → 密钥管理
+  force_send: "true"

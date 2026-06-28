@@ -1,4 +1,4 @@
-"""r266 wechat-cli 会话列表（短时缓存，避免阻塞 API 线程池）。"""
+"""微信会话列表（短时缓存；优先 WechatKit / wechat-cli）。"""
 
 from __future__ import annotations
 
@@ -9,37 +9,19 @@ from typing import Any
 
 from fastapi import HTTPException, status
 
-from shared.integrations.wechat_cli_core import DEFAULT_TIMEOUT_SEC, WechatCliError, run_cli_data
-from shared.integrations.wechat_kit_client import WechatKitError, get_wechat_kit_client
+from shared.integrations.wechat_kit_bridge import list_sessions as bridge_list_sessions
 
 SESSION_CACHE_TTL_SEC = 45
 DEFAULT_LIMIT = 40
-# API 搜群：比 collector 默认 120s 短，避免线程池长时间阻塞
-CLI_TIMEOUT_SEC = min(DEFAULT_TIMEOUT_SEC, 60)
 
 _cli_lock = threading.Lock()
 _session_cache: tuple[float, list[dict]] | None = None
 
 
 def _fetch_sessions(*, limit: int) -> list[dict]:
-    client = get_wechat_kit_client()
-    if client is not None:
-        try:
-            payload = client.sessions(limit=limit, type_filter="group")
-        except WechatKitError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail=str(exc),
-            ) from exc
-        rows = payload.get("sessions") or []
-        return [_normalize_session_from_kit(row) for row in rows if isinstance(row, dict)]
-
     try:
-        data = run_cli_data(
-            ["sessions", "--limit", str(limit), "--type-filter", "group"],
-            timeout=CLI_TIMEOUT_SEC,
-        )
-    except WechatCliError as exc:
+        data = bridge_list_sessions(limit=limit, type_filter="group")
+    except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=str(exc),
@@ -68,18 +50,6 @@ def _is_group_session(raw: dict[str, Any]) -> bool:
         return True
     username = (raw.get("username") or raw.get("talker") or "").strip()
     return username.endswith("@chatroom")
-
-
-def _normalize_session_from_kit(raw: dict[str, Any]) -> dict[str, Any]:
-    chat = raw.get("name") or raw.get("display_name") or ""
-    username = raw.get("username") or ""
-    return {
-        "chat": str(chat).strip(),
-        "username": str(username).strip(),
-        "is_group": True,
-        "last_message": "",
-        "timestamp": None,
-    }
 
 
 def _normalize_session(raw: dict[str, Any]) -> dict[str, Any]:
@@ -136,17 +106,6 @@ def list_group_sessions(*, query: str = "", limit: int = DEFAULT_LIMIT) -> list[
     keyword = query.strip().lower()
     if not keyword:
         return []
-    client = get_wechat_kit_client()
-    if client is not None:
-        try:
-            payload = client.sessions(keyword=query.strip(), limit=limit, type_filter="group")
-        except WechatKitError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail=str(exc),
-            ) from exc
-        rows = payload.get("sessions") or []
-        return [_normalize_session_from_kit(row) for row in rows if isinstance(row, dict)]
     groups = _cached_sessions(limit=limit)
     return [
         g

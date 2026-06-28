@@ -6,7 +6,7 @@ import hashlib
 import hmac
 import time
 
-from shared.integrations.wechat_kit_client import sign_headers, verify_webhook_signature
+from shared.integrations.wechat_kit_auth import sign_headers, verify_webhook_signature
 
 
 def test_sign_headers_deterministic_body():
@@ -30,10 +30,10 @@ def test_verify_webhook_signature_ok():
         f"{ts}\n{body}".encode(),
         hashlib.sha256,
     ).hexdigest()
-    assert verify_webhook_signature("whsec", ts, body, sig)
+    assert verify_webhook_signature("whsec", ts, body, sig) is None
 
 
 def test_verify_webhook_signature_rejects_bad_sig():
     body = "{}"
     ts = str(int(time.time()))
-    assert not verify_webhook_signature("whsec", ts, body, "deadbeef")
+    assert verify_webhook_signature("whsec", ts, body, "deadbeef") is not None
