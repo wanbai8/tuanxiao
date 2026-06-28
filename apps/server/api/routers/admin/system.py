@@ -9,6 +9,7 @@ from shared.integrations.http_client import async_client
 from shared.models.user import User
 from shared.schemas.admin import SystemProbe, SystemStatusResponse
 from shared.services.admin_service import AdminService
+from shared.integrations.wechat_kit_bridge import get_config, health as kit_health
 from shared.services.settings_service import SettingsService
 
 router = APIRouter(prefix="/system", tags=["admin-system"])
@@ -90,5 +91,29 @@ async def system_status(
             items.append(SystemProbe(name="公网隧道", status="fail", detail=f"{tunnel} ({exc})"))
     else:
         items.append(SystemProbe(name="公网隧道", status="unknown", detail="未配置"))
+
+    kit_values = SettingsService(db).get_plain_values("wechat_kit")
+    kit_cfg = get_config(kit_values)
+    if kit_cfg.is_remote:
+        payload = kit_health(kit_values)
+        ok = bool(payload.get("ok"))
+        sub = kit_cfg.subscription_id or "未注册"
+        items.append(
+            SystemProbe(
+                name="WechatKit",
+                status="ok" if ok else "fail",
+                detail=f"管理端 · {kit_cfg.base_url} · sub={sub}",
+            )
+        )
+    else:
+        payload = kit_health(kit_values)
+        mode = payload.get("mode", "cli")
+        items.append(
+            SystemProbe(
+                name="WechatKit",
+                status="ok" if payload.get("ok") else "unknown",
+                detail=f"本机 {mode}",
+            )
+        )
 
     return SystemStatusResponse(items=items)

@@ -1,4 +1,4 @@
-"""r266 wechat-cli 会话列表（短时缓存，避免阻塞 API 线程池）。"""
+"""微信会话列表（短时缓存；优先 WechatKit / wechat-cli）。"""
 
 from __future__ import annotations
 
@@ -9,12 +9,10 @@ from typing import Any
 
 from fastapi import HTTPException, status
 
-from shared.integrations.wechat_cli_core import DEFAULT_TIMEOUT_SEC, WechatCliError, run_cli_data
+from shared.integrations.wechat_kit_bridge import list_sessions as bridge_list_sessions
 
 SESSION_CACHE_TTL_SEC = 45
 DEFAULT_LIMIT = 40
-# API 搜群：比 collector 默认 120s 短，避免线程池长时间阻塞
-CLI_TIMEOUT_SEC = min(DEFAULT_TIMEOUT_SEC, 60)
 
 _cli_lock = threading.Lock()
 _session_cache: tuple[float, list[dict]] | None = None
@@ -22,11 +20,8 @@ _session_cache: tuple[float, list[dict]] | None = None
 
 def _fetch_sessions(*, limit: int) -> list[dict]:
     try:
-        data = run_cli_data(
-            ["sessions", "--limit", str(limit), "--type-filter", "group"],
-            timeout=CLI_TIMEOUT_SEC,
-        )
-    except WechatCliError as exc:
+        data = bridge_list_sessions(limit=limit, type_filter="group")
+    except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=str(exc),

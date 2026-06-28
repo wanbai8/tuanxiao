@@ -193,6 +193,19 @@ def decode_full_image(dat_path: str | Path, *, md5: str | None = None) -> Path |
 
 
 def resolve_image_path(chat_name: str, local_id: int) -> str | None:
+    """返回可读图片路径：优先 WechatKit media API，回退本机 wechat-cli。"""
+    from shared.integrations.wechat_kit_bridge import resolve_image_path as bridge_resolve
+
+    try:
+        path = bridge_resolve(chat_name, local_id)
+        if path:
+            return path
+    except Exception:
+        pass
+    return resolve_image_path_legacy(chat_name, local_id)
+
+
+def resolve_image_path_legacy(chat_name: str, local_id: int) -> str | None:
     """返回可读图片路径：优先原图，其次最大已解码文件。"""
     try:
         payload = run_cli_json(

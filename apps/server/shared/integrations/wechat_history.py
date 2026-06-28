@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from shared.integrations.wechat_cli_core import WechatCliError, run_cli_data
+from shared.integrations.wechat_cli_core import WechatCliError
 
 _CN_TZ = ZoneInfo("Asia/Shanghai")
 _VOICE_PLACEHOLDERS = frozenset({"[语音]", "[voice]", "[Voice]"})
@@ -32,14 +32,82 @@ def fetch_history(
     end_time: str | None = None,
     timeout: int = 120,
 ) -> list[ParsedChatMessage]:
-    del end_time  # timeline 按 limit 拉取后在 Python 侧过滤
-    args = ["timeline", chat_name, "--limit", str(limit)]
-    data = run_cli_data(args, timeout=timeout)
-    parsed = parse_timeline_payload(data)
+    del end_time, timeout
+    from shared.integrations.wechat_kit_bridge import timeline as bridge_timeline
+
+    payload = bridge_timeline(chat_name, limit=limit, display_order="desc")
+    parsed = parse_timeline_payload(payload.get("messages") or payload)
     if start_time:
         since = _parse_start_boundary(start_time)
         parsed = [m for m in parsed if m.sent_at >= since]
     return parsed
+
+
+def fetch_tail(
+    chat_name: str,
+    *,
+    cursor: str = "",
+    since_local_id: int | None = None,
+    limit: int = 50,
+) -> tuple[list[ParsedChatMessage], str]:
+    """增量拉取新消息，返回 (messages, next_cursor)。"""
+    from shared.integrations.wechat_kit_bridge import tail as bridge_tail
+
+    payload = bridge_tail(
+        chat_name,
+        cursor=cursor,
+        since_local_id=since_local_id,
+        limit=limit,
+    )
+    messages = parse_tail_events(payload.get("events") or [])
+    next_cursor = str(payload.get("cursor") or cursor or "")
+    return messages, next_cursor
+
+
+def parse_tail_events(events: list[Any]) -> list[ParsedChatMessage]:
+    parsed: list[ParsedChatMessage] = []
+    for ev in events:
+        if not isinstance(ev, dict) or ev.get("type") != "message":
+            continue
+        raw = ev.get("message")
+        if not isinstance(raw, dict):
+            continue
+        item = parse_timeline_message(raw)
+        if item is not None:
+            parsed.append(item)
+    parsed.sort(key=lambda m: m.sent_at)
+    return parsed
+
+
+def enrich_voice_transcript(chat_name: str, msg: ParsedChatMessage) -> ParsedChatMessage:
+    if msg.msg_type != "voice" or has_voice_transcript(msg.content):
+        return msg
+    local_id = _local_id_from_external(msg.external_msg_id)
+    if local_id is None:
+        return msg
+    from shared.integrations.wechat_kit_bridge import voice_transcript
+
+    transcript = voice_transcript(chat_name, local_id, wait_sec=5)
+    if not transcript:
+        return msg
+    return ParsedChatMessage(
+        external_msg_id=msg.external_msg_id,
+        sender_nickname=msg.sender_nickname,
+        sender_wxid=msg.sender_wxid,
+        content=transcript,
+        sent_at=msg.sent_at,
+        msg_type=msg.msg_type,
+    )
+
+
+def _local_id_from_external(external_msg_id: str) -> int | None:
+    ext = (external_msg_id or "").strip()
+    if not ext.startswith("local:"):
+        return None
+    try:
+        return int(ext.split(":", 1)[1])
+    except (TypeError, ValueError):
+        return None
 
 
 def parse_timeline_payload(data: Any) -> list[ParsedChatMessage]:

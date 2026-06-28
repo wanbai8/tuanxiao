@@ -61,16 +61,26 @@ uvicorn api.main:app --reload --port 8088
 
 解析策略：**规则优先 → LLM 兜底 → PC 复核**；统计仅含 `auto_ok`/`approved` 订单行。详见 [docs/PARSE_TRUST.md](../../docs/PARSE_TRUST.md)。
 
-依赖 **r266-tech/wechat-cli**：
+依赖 **r266-tech/wechat-cli** 或 **wechat-kit**（推荐）：
 
 ```bash
+# wechat-kit（读库 + RPA 发消息 + :8765 外部 API）
+cd ../../../wechat-kit && bash scripts/install.sh
+cd ../tuanxiao/apps/server && pip install -e . -e ../../../wechat-kit
+
+# 或仅 r266 wechat-cli
 curl -fsSL https://raw.githubusercontent.com/r266-tech/wechat-cli/main/scripts/install-release.sh | zsh
 ~/.local/share/wechat-cli/wxkey bootstrap
 bash scripts/wechat-cli-smoke.sh
-
-# 可选：指定二进制路径
-export WECHAT_CLI_BIN=~/.local/bin/wechat-cli
 ```
+
+**WechatKit 远程桥（推荐）**：在管理端 **系统配置** 填写，无需改 `.env`：
+
+1. **应用** 组 → `公网访问地址`（Cloudflare Tunnel HTTPS 根地址）
+2. **WechatKit** 组 → 开启「启用 WechatKit 远程桥」，地址默认 `http://192.168.31.6:8765`（本地 Mac），填入 API 密钥
+3. 保存后点 **同步 Webhook 订阅**；用户在小程序订阅群后会自动更新群列表
+
+详见 `../wechat-kit/docs/external-api.md`。
 
 ```bash
 # 项目根目录 — 采集 + 解析一轮

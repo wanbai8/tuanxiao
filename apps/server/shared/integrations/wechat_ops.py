@@ -1,10 +1,27 @@
-"""wechat-ops 群发封装（与 customer-bill 共用）。"""
+"""群发封装：优先 WechatKit（本机 RPA / 远程 HTTP），回退 wechat-ops 二进制。"""
 
 from __future__ import annotations
 
 import shutil
 import subprocess
 from pathlib import Path
+
+from shared.integrations.wechat_kit_bridge import send_image as bridge_send_image
+from shared.integrations.wechat_kit_bridge import send_text as bridge_send_text
+
+
+def send_text(contact: str, content: str, *, force: bool = False) -> tuple[bool, str]:
+    try:
+        return bridge_send_text(contact, content, force=force)
+    except Exception:
+        return send_text_legacy(contact, content, force=force)
+
+
+def send_image(contact: str, image_path: str, *, force: bool = False) -> tuple[bool, str]:
+    try:
+        return bridge_send_image(contact, image_path, force=force)
+    except Exception:
+        return send_image_legacy(contact, image_path, force=force)
 
 
 def _ops_bin() -> Path | None:
@@ -15,7 +32,7 @@ def _ops_bin() -> Path | None:
     return local if local.is_file() else None
 
 
-def send_text(contact: str, content: str, *, force: bool = False) -> tuple[bool, str]:
+def send_text_legacy(contact: str, content: str, *, force: bool = False) -> tuple[bool, str]:
     ops = _ops_bin()
     if ops is None:
         return False, "未找到 wechat-ops"
@@ -25,7 +42,7 @@ def send_text(contact: str, content: str, *, force: bool = False) -> tuple[bool,
     return _run(cmd)
 
 
-def send_image(contact: str, image_path: str, *, force: bool = False) -> tuple[bool, str]:
+def send_image_legacy(contact: str, image_path: str, *, force: bool = False) -> tuple[bool, str]:
     ops = _ops_bin()
     if ops is None:
         return False, "未找到 wechat-ops"

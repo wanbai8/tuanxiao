@@ -16,7 +16,7 @@ from shared.config import get_settings  # noqa: E402
 from shared.schemas.settings import SettingGroupUpdate  # noqa: E402
 from shared.services.settings_service import SettingsService  # noqa: E402
 
-GROUPS = ("wechat_mini", "wechat_pay", "app", "qiniu")
+GROUPS = ("wechat_mini", "wechat_pay", "app", "qiniu", "wechat_kit")
 
 
 def main() -> None:

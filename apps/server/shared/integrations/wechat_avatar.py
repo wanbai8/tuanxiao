@@ -99,6 +99,19 @@ def _download_jpeg(url: str) -> bytes | None:
 
 
 def fetch_small_head_jpeg(wxid: str) -> bytes | None:
+    """优先 WechatKit 批量头像 API；回退本机 head_image.db。"""
+    from shared.integrations.wechat_kit_bridge import fetch_avatar_jpeg
+
+    try:
+        blob = fetch_avatar_jpeg(wxid)
+        if blob:
+            return blob
+    except Exception:
+        pass
+    return fetch_small_head_jpeg_legacy(wxid)
+
+
+def fetch_small_head_jpeg_legacy(wxid: str) -> bytes | None:
     """优先 head_image.db 本地缓存；无 BLOB 时回退 contact.db 小图 CDN。"""
     wxid = normalize_wxid(wxid)
     if not is_valid_wxid(wxid):

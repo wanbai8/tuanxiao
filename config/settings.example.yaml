@@ -3,6 +3,8 @@
 app:
   name: 团效助手
   api_prefix: /api/v1
+  # 本地开发 Webhook 回调根地址（API 须监听 0.0.0.0:8088）
+  tunnel_public_url: "http://192.168.31.6:8088"
 
 wechat_mini:
   app_id: "wx654cad5cc16b9668"
@@ -39,3 +41,10 @@ qiniu:
 
 tunnel:
   public_base_url: https://zb.o8o.work
+
+# 本地开发 WechatKit（Mac 192.168.31.6）；复制到 settings.local.yaml 后 scripts/import-settings.py 导入
+wechat_kit:
+  enabled: "true"
+  base_url: "http://192.168.31.6:8765"
+  api_secret: ""
+  force_send: "true"

@@ -10,7 +10,13 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from shared.integrations.wechat_history import ParsedChatMessage, fetch_history, has_voice_transcript
+from shared.integrations.wechat_history import (
+    ParsedChatMessage,
+    enrich_voice_transcript,
+    fetch_history,
+    fetch_tail,
+    has_voice_transcript,
+)
 from shared.models.chat import Chat
 from shared.models.message import Message, SyncCursor
 from shared.models.subscription import ChatSubscription
@@ -96,18 +102,38 @@ class CollectorService:
         limit: int,
         history_timeout: int = 120,
     ) -> tuple[int, int]:
-        start_time = self._start_time_for_chat(chat.id, backfill_days)
-        messages = fetch_history(
-            chat.name, limit=limit, start_time=start_time, timeout=history_timeout
-        )
+        cursor_row = self.db.get(SyncCursor, chat.id)
+        cursor_value = (cursor_row.cursor_value if cursor_row else "") or ""
+        messages: list[ParsedChatMessage]
+        next_cursor = cursor_value
+
+        if cursor_value.startswith("local_id:"):
+            try:
+                messages, next_cursor = fetch_tail(chat.name, cursor=cursor_value, limit=limit)
+            except Exception:
+                messages = fetch_history(
+                    chat.name, limit=limit, start_time=self._start_time_for_chat(chat.id, backfill_days), timeout=history_timeout
+                )
+                next_cursor = cursor_value
+        else:
+            start_time = self._start_time_for_chat(chat.id, backfill_days)
+            messages = fetch_history(
+                chat.name, limit=limit, start_time=start_time, timeout=history_timeout
+            )
+            if messages:
+                latest_local = _max_local_id(messages)
+                if latest_local is not None:
+                    next_cursor = f"local_id:{latest_local}"
+
+        messages = [enrich_voice_transcript(chat.name, m) for m in messages]
         inserted = self._store_messages(chat.id, messages)
         if messages:
             latest_msg = max(messages, key=lambda m: m.sent_at)
             latest = latest_msg.sent_at
-            self._touch_cursor(chat.id, latest.isoformat())
+            self._touch_cursor(chat.id, next_cursor or latest.isoformat())
             self._touch_chat_preview(chat, latest_msg)
         else:
-            self._touch_cursor(chat.id, None)
+            self._touch_cursor(chat.id, next_cursor or None)
         return len(messages), inserted
 
     def _touch_chat_preview(self, chat: Chat, msg: ParsedChatMessage) -> None:
@@ -168,3 +194,18 @@ class CollectorService:
             if cursor_value:
                 row.cursor_value = cursor_value
             row.last_synced_at = now
+
+
+def _max_local_id(messages: list[ParsedChatMessage]) -> int | None:
+    best: int | None = None
+    for msg in messages:
+        ext = (msg.external_msg_id or "").strip()
+        if not ext.startswith("local:"):
+            continue
+        try:
+            lid = int(ext.split(":", 1)[1])
+        except (TypeError, ValueError):
+            continue
+        if best is None or lid > best:
+            best = lid
+    return best
